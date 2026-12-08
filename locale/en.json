@@ -1,0 +1,19 @@
+{
+  "dsh-clean-paste.card.paste": "PASTE",
+  "dsh-clean-paste.card.secret": "PASTE · secret",
+  "dsh-clean-paste.card.stagedTitle": "Staged paste",
+  "dsh-clean-paste.card.secretTitle": "May contain a key or token — warn only",
+  "dsh-clean-paste.card.open": "Open",
+  "dsh-clean-paste.card.inline": "Inline",
+  "dsh-clean-paste.card.remove": "Remove",
+  "dsh-clean-paste.viewer.convert": "Convert to inline text",
+  "dsh-clean-paste.viewer.copyMention": "Copy mention",
+  "dsh-clean-paste.viewer.close": "Close",
+  "dsh-clean-paste.viewer.remove": "Remove file",
+  "dsh-clean-paste.viewer.readonly": "read-only (file edited or removed since send)",
+  "dsh-clean-paste.viewer.autosave": "autosave on edit",
+  "dsh-clean-paste.viewer.saved": "saved",
+  "dsh-clean-paste.viewer.loading": "loading…",
+  "dsh-clean-paste.viewer.secret": "may contain a secret",
+  "dsh-clean-paste.viewer.renameTitle": "Rename staged file"
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-clean-paste
+      name: 'dsh-clean-paste'
+      config: {}

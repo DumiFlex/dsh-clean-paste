@@ -1,0 +1,19 @@
+{
+  "dsh-clean-paste.card.paste": "粘贴",
+  "dsh-clean-paste.card.secret": "粘贴 · 含密钥",
+  "dsh-clean-paste.card.stagedTitle": "已暂存粘贴",
+  "dsh-clean-paste.card.secretTitle": "可能包含密钥或令牌——仅警告",
+  "dsh-clean-paste.card.open": "打开",
+  "dsh-clean-paste.card.inline": "转为文本",
+  "dsh-clean-paste.card.remove": "移除",
+  "dsh-clean-paste.viewer.convert": "转为行内文本",
+  "dsh-clean-paste.viewer.copyMention": "复制引用",
+  "dsh-clean-paste.viewer.close": "关闭",
+  "dsh-clean-paste.viewer.remove": "删除文件",
+  "dsh-clean-paste.viewer.readonly": "只读（发送后文件被修改或已删除）",
+  "dsh-clean-paste.viewer.autosave": "编辑自动保存",
+  "dsh-clean-paste.viewer.saved": "已保存",
+  "dsh-clean-paste.viewer.loading": "加载中…",
+  "dsh-clean-paste.viewer.secret": "可能含密钥",
+  "dsh-clean-paste.viewer.renameTitle": "重命名暂存文件"
+}
