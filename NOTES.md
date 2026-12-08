@@ -81,3 +81,13 @@ Rule applied throughout: only documented SDK/hosts/slots/services are used; ever
 | Delete staged file on chip remove | host `fs.deleteFile` via the webServer route (1b) | webServer route; if unavailable, leave the orphan and warn once |
 | Add `saveDir` to workspace `.gitignore` once | host `fs.readText`/`editText` on `.gitignore` via the webServer route (1b) | webServer route |
 | Install for both profiles | `dsh plugin --profile web add dsh-clean-paste` and `dsh plugin --profile desktop add dsh-clean-paste` (local dir or published pkg); restart (1a) | `pnpm install` in the profile + add the `cordis.patch.yml` row |
+
+## 1g — Runtime confirmations against the installed build (`resources/app.asar`)
+
+Verified in the shipped DSH build, not assumed:
+
+- `conversation.input.left` is `{ kind: 'list', scope: 'session' }` ("Compact controls at the left of the composer tool row"). The owner renders it as `renderSlot('conversation.input.left', {})`; scope `session` contributes the **standard props** `useConversation`, `useInput`, `inputActions` (from `ui-conversation`). So a component registered there really does receive `useInput` and `inputActions` — that is where the paste guard lives.
+- `InputState.draft` is `readonly draft: string` → `useInput((s) => s.draft)` yields the plain draft text. `InputActions.setDraft(text: string)` exists (an overload also takes a structured `DraftInput`).
+- The composer projects `@…` occurrences into `ReferenceChipNode` decorators through its own lexicon (`lexicon: ReadonlyMap<'/' | '@', readonly string[]>`), i.e. the conversion happens when the draft is projected — so text inserted programmatically through `setDraft` converts **exactly once**, identical to typing. This confirms 1c.
+- `preventDefault()` alone is NOT enough on paste: the editor keeps its own paste handler and inserts the text anyway. `e.stopPropagation()` from the capture-phase `document` listener is required (the same pair dsh-file-upload uses).
+- `agent/pre-step` is a waterfall: `const decision = await next()` (no arguments), iterate `decision.messages`, and return `{ ...decision, messages }`. Returning unresolved Promises in `messages` corrupts the decision and fails the turn ("session.snapshotEvents is not a function").
