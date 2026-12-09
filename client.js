@@ -263,7 +263,7 @@ window.__ModuleLoader__.load({
       // rail switches to compact row chips. The attribute lives on the rail so
       // one flag flips every tile together, and the size transition below makes
       // the switch animate instead of jump.
-      '.dcp-rail[data-dcp-compact] .dcp-tile-doc{width:auto;min-width:84px;max-width:240px;height:34px;flex-direction:row;align-items:center;gap:6px;padding:0 8px}',
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc{width:auto;min-width:84px;max-width:240px;height:26px;flex-direction:row;align-items:center;gap:5px;padding:0 8px}',
       '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-badge{position:static;order:1;flex:none}',
       '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-name{order:2;flex:1 1 auto;min-width:0}',
       '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-tools{position:static;top:auto;right:auto;order:3;flex:none}',
