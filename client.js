@@ -247,9 +247,9 @@ window.__ModuleLoader__.load({
       '.dcp-rail-arrow:hover{background:var(--dcp-hover,rgba(120,120,120,.12));color:var(--dcp-label,#111)}',
       // Square tile: type badge top-left, name + meta lines at the bottom,
       // corner tools (×, pencil for pastes) revealed on hover/focus.
-      '.dcp-tile{position:relative;flex:none;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;width:78px;height:78px;box-sizing:border-box;padding:6px 8px;border-radius:var(--dcp-radius,10px);background:var(--dcp-card,#fff);border:var(--dcp-border,1px solid rgba(120,120,120,.22));cursor:pointer;overflow:hidden}',
+      '.dcp-tile{position:relative;flex:none;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;width:78px;height:78px;box-sizing:border-box;padding:6px 8px;border-radius:var(--dcp-radius,10px);background:color-mix(in srgb, var(--dcp-label,#111) 6%, var(--dcp-card,#fff));border:1px solid color-mix(in srgb, var(--dcp-label,#111) 24%, transparent);cursor:pointer;overflow:hidden;transition:width .18s ease,height .18s ease,border-radius .18s ease,padding .18s ease}',
       '.dcp-tile:hover,.dcp-tile:focus-visible{background:var(--dcp-hover,rgba(120,120,120,.07))}',
-      '.dcp-tile-badge{position:absolute;top:5px;left:5px;font-size:9px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:4px;background:var(--dcp-badgebg,rgba(120,120,120,.12));color:var(--dcp-accent,#247bbf);white-space:nowrap}',
+      '.dcp-tile-badge{position:absolute;top:4px;left:4px;font-size:8px;font-weight:700;letter-spacing:.03em;padding:0 4px;border-radius:4px;background:var(--dcp-badgebg,rgba(120,120,120,.12));color:var(--dcp-accent,#247bbf);white-space:nowrap}',
       '.dcp-tile-badge.secret{background:var(--dcp-warnbg,rgba(201,130,29,.16));color:var(--dcp-accent,#c9821d)}',
       '.dcp-tile-tools{position:absolute;top:4px;right:4px;display:flex;gap:2px;opacity:0;transition:opacity .12s ease}',
       '.dcp-tile:hover .dcp-tile-tools,.dcp-tile:focus-within .dcp-tile-tools{opacity:1}',
@@ -258,6 +258,17 @@ window.__ModuleLoader__.load({
       '.dcp-tile-pencil:hover{color:var(--dcp-run,#247bbf)}',
       '.dcp-tile-name{font-size:11px;font-weight:600;color:var(--dcp-label,#111);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dcp-tile-meta{font-size:10px;color:var(--dcp-label2,#555);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      // Rail-wide shape mode: while any preview-bearing tile (image) is in the
+      // rail every tile renders square (claude-style); with none left the whole
+      // rail switches to compact row chips. The attribute lives on the rail so
+      // one flag flips every tile together, and the size transition below makes
+      // the switch animate instead of jump.
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc{width:auto;min-width:84px;max-width:240px;height:34px;flex-direction:row;align-items:center;gap:6px;padding:0 8px}',
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-badge{position:static;order:1;flex:none}',
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-name{order:2;flex:1 1 auto;min-width:0}',
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-tools{position:static;top:auto;right:auto;order:3;flex:none}',
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-meta{display:none}',
+      '.dcp-rail[data-dcp-compact] .dcp-tile-doc .dcp-tile-progress{left:8px;right:8px;bottom:3px}',
       '.dcp-undo{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:6px;padding:0;border-radius:8px;cursor:pointer;font-size:13px;line-height:1;background:var(--dcp-chip,#f6f6f6);border:var(--dcp-border,1px solid rgba(120,120,120,.22));color:var(--dcp-label2,#555)}',
       '.dcp-undo:hover{background:var(--dcp-hover,rgba(120,120,120,.12));color:var(--dcp-label,#111)}',
       // ---- host-attachment seat (Task 1 seat change) ------------------
@@ -297,7 +308,7 @@ window.__ModuleLoader__.load({
       '.dcp-tile-progress-bar{display:block;width:35%;height:100%;border-radius:inherit;background:var(--dcp-run,#247bbf);animation:dcp-progress 1.2s ease-in-out infinite alternate}',
       '.dcp-tile-progress-bar[style]{animation:none}',
       '@keyframes dcp-progress{from{transform:translateX(-70%)}to{transform:translateX(220%)}}',
-      '@media (prefers-reduced-motion: reduce){.dcp-tile-progress-bar{animation:none}}',
+      '@media (prefers-reduced-motion: reduce){.dcp-tile-progress-bar{animation:none}.dcp-tile{transition:none}}',
       // Drop invitation: full-viewport, pointer-events none so drag targeting
       // stays on the page and the enter/leave count stays balanced (host
       // DropOverlay behaviour, .dcp- scoped; no illustration — its SVG fills
@@ -1271,7 +1282,7 @@ window.__ModuleLoader__.load({
       const kind = tileKindOf(tile);
       const tl = (key) => (typeof t === 'function' ? t(key) : (TILE_COPY.en[key] || key));
       return h('div', {
-        className: 'dcp-tile', role: 'button', tabIndex: 0,
+        className: 'dcp-tile' + (kind === 'image' ? '' : ' dcp-tile-doc'), role: 'button', tabIndex: 0,
         'data-tile': tile.name, 'data-kind': kind,
         title: tile.name + ' — ' + mentionFor(tile.rel),
         'aria-label': tile.name,
@@ -1401,7 +1412,7 @@ window.__ModuleLoader__.load({
       },
         tiles.length ? h('div', { className: 'dcp-rail-wrap' },
           scroll.left ? h('button', { type: 'button', className: 'dcp-rail-arrow', 'aria-label': tl('scrollLeft'), title: tl('scrollLeft'), onClick: () => scrollByDir(-1) }, '‹') : null,
-          h('div', { className: 'dcp-rail', ref: railRef, onScroll: updateScroll, 'aria-label': tl('rail') },
+          h('div', { className: 'dcp-rail', ref: railRef, onScroll: updateScroll, 'aria-label': tl('rail'), 'data-dcp-compact': tiles.some((c) => tileKindOf(c) === 'image') ? undefined : '1' },
             tiles.map((c) => h(DcpTile, { key: c.name, tile: c, t: props.t, onOpen: onOpen, onRemove: onRemove, onConvert: onConvert }))),
           scroll.right ? h('button', { type: 'button', className: 'dcp-rail-arrow', 'aria-label': tl('scrollRight'), title: tl('scrollRight'), onClick: () => scrollByDir(1) }, '›') : null,
         ) : null,
@@ -1470,7 +1481,7 @@ window.__ModuleLoader__.load({
       // upload is in flight or refused; a refused file tile retries as a whole.
       const meta = uploading ? tl('uploading') : failed ? tl('uploadFailed') : fmtBytes(bytes);
       return h('div', {
-        className: 'dcp-tile' + (failed ? ' dcp-tile-fail' : ''),
+        className: 'dcp-tile dcp-tile-doc' + (failed ? ' dcp-tile-fail' : ''),
         role: failed ? 'button' : undefined,
         tabIndex: failed ? 0 : undefined,
         'data-kind': 'file',
@@ -1669,7 +1680,7 @@ window.__ModuleLoader__.load({
       },
         itemCount ? h('div', { className: 'dcp-rail-wrap' },
           scroll.left ? h('button', { type: 'button', className: 'dcp-rail-arrow', 'aria-label': tl('scrollLeft'), title: tl('scrollLeft'), onClick: () => scrollByDir(-1) }, '‹') : null,
-          h('div', { className: 'dcp-rail', ref: railRef, onScroll: updateScroll, 'aria-label': tl('rail') },
+          h('div', { className: 'dcp-rail', ref: railRef, onScroll: updateScroll, 'aria-label': tl('rail'), 'data-dcp-compact': (attachments.some((a) => a.kind !== 'file') || tiles.some((c) => tileKindOf(c) === 'image')) ? undefined : '1' },
             attachments.map((a) => h(DcpHostAttachmentTile, {
               key: String(a.id), attachment: a, uploads: props.uploads,
               onRemoveAttachment: props.onRemoveAttachment,
