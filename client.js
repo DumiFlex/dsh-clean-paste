@@ -2155,6 +2155,7 @@ window.__ModuleLoader__.load({
           toggles.map(([name, hintName]) => h(DcpSettingsToggle, {
             key: name, t, state, props, name, disabled,
             label: t(name), hint: t(hintName),
+            onEdit: (n, v) => props.edit(n, v),
           })),
         ),
         valueField('charThreshold', t('charThreshold'), t('charThresholdHint')),
