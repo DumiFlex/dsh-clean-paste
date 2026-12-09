@@ -402,3 +402,38 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
   capture, the target phase never fires, so the host tile comes from the
   handoff, not the host paste path); a >threshold text paste still produces a
   dcp tile. Gate screenshots: `docs/screenshots/audit-task3-*.png`.
+
+## 1q — Right-sidebar panel (Task 4, 2026-12-09): host-territory findings
+- **The native right panel is the live face on BOTH profiles.** Probed on
+  19997 (user profile) and 3080 (clean profile): `ctx.sidebarRightTabs.register`
+  and `ctx.sidebarRight.openTab` exist and the panel column mounts
+  (`[data-sidebar-right-panel]`), while the `betterSidebar` service is absent
+  everywhere — the better-sidebar face is dead code on this install but kept
+  per the spec's fallback chain (native → better → slide-over).
+- **`definition.title` MUST be a function.** The host's `openTab` invokes
+  `definition.title(address)` when creating the tab; a string title throws
+  `definition.title is not a function` inside the host and the open silently
+  falls through to our slide-over (caught live on 19997 before the fix:
+  console warn + overlay viewer instead of the panel tab). Fixed in
+  `bbd78a2`.
+- **The host styles the tab chip, not us.** The chip in the panel header is
+  host markup (measured 17.45 contrast in dark); only the body/title seats
+  (`sidebar.right.pane.tab`, `sidebar.right.pane.tab.title`) are ours, so the
+  panel body must inline theme tokens itself — which is why the appearance
+  flip needed `watchTheme` in `DcpPanelBody` (`6a0215e`).
+- **Stale host lacks the `/read` route.** `readBack` GETs
+  `/dsh-clean-paste/read?session=…&name=…` and 404s on the running host
+  (index.js predates the route; needs a DSH restart). Paste tiles are
+  unaffected because `openPanel` seeds `params.text` from the in-memory
+  paste; read-only file previews and post-reload reopening depend on the
+  route. Host territory — recorded, not worked around.
+- **HMR reapply leaks registrations without a reload.** Re-evaluating the
+  client module without the previous teardown leaves the old tab type and
+  locale namespace in the host registry; a fresh register then throws
+  `already registered` and the stale definition (string title) stays live.
+  Fixed client-side in `03b3bc8` (disposer bag on `globalThis`, disposed
+  before re-register); a production load registers once and never hits it.
+- **Host attachment uploads 404 in the sandbox profile.** The paperclip/drop
+  path to the host attachment store fails there (failed-upload wrapper
+  tile), so gate rows for host attachments were verified by measurement on
+  19997 instead. Host territory.
