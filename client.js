@@ -118,6 +118,18 @@ window.__ModuleLoader__.load({
       };
     }
 
+    // Skin flips (claude-style on/off) AND appearance flips (light↔dark) change
+    // every token. Watching only data-dsh-claude-style left dark↔light switches
+    // unobserved, so tiles kept the stale appearance's colours until remount.
+    function watchTheme(cb) {
+      try {
+        const obs = new MutationObserver(cb);
+        obs.observe(document.body, { attributes: true, attributeFilter: ['data-dsh-claude-style', 'data-ds-dark-theme'] });
+        obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ds-theme-source'] });
+        return obs;
+      } catch { return null; }
+    }
+
     // ---------------- CSS (scoped under .dcp-) ----------------
     const CSS = [
       '.dcp-dock{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 8px 4px;max-width:100%;min-width:0;box-sizing:border-box}',
@@ -1081,7 +1093,7 @@ window.__ModuleLoader__.load({
           }
         } catch {}
         let tObs = null;
-        try { tObs = new MutationObserver(() => setTheme(themeTokens())); tObs.observe(document.body, { attributes: true, attributeFilter: ['data-dsh-claude-style'] }); } catch {}
+        try { tObs = watchTheme(() => setTheme(themeTokens())); } catch {}
         return () => { if (obs) { try { obs.disconnect(); } catch {} } if (tObs) { try { tObs.disconnect(); } catch {} } };
       }, []);
 
@@ -1292,7 +1304,7 @@ window.__ModuleLoader__.load({
           }
         } catch {}
         let tObs = null;
-        try { tObs = new MutationObserver(() => setTheme(themeTokens())); tObs.observe(document.body, { attributes: true, attributeFilter: ['data-dsh-claude-style'] }); } catch {}
+        try { tObs = watchTheme(() => setTheme(themeTokens())); } catch {}
         return () => { if (obs) { try { obs.disconnect(); } catch {} } if (tObs) { try { tObs.disconnect(); } catch {} } };
       }, []);
 
@@ -1499,7 +1511,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         let tObs = null;
-        try { tObs = new MutationObserver(() => setTheme(themeTokens())); tObs.observe(document.body, { attributes: true, attributeFilter: ['data-dsh-claude-style'] }); } catch {}
+        try { tObs = watchTheme(() => setTheme(themeTokens())); } catch {}
         return () => { if (tObs) { try { tObs.disconnect(); } catch {} } };
       }, []);
 
