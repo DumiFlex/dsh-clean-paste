@@ -285,3 +285,42 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
 - **Scroll behaviour.** Rail overflows with 10+ tiles (`scrollWidth 856 >
   clientWidth 646`); edge arrows appear conditionally and the right arrow
   scrolls (`scrollLeft 0 → 3` after click); no clipping of the composer.
+
+
+## 1o — Fresh-eyes audit (2026-12-09): host-territory findings and audit notes
+
+- **Dark-mode settings-card token leak — fixed in `client.js`, not host territory.**
+  The settings card and the collapsed sent-history card were the only `.dcp-`
+  surfaces that did not carry the inline `themeStyle(theme)` variables, so every
+  `var(--dcp-label,#111)` / `var(--dcp-label2,#555)` silently took the light
+  fallback: on the dark bundle page the toggle labels measured contrast **1.04**
+  and the hints **2.45** (near-black on near-black). Fix: `DcpSettingsCard`,
+  `DcpSettingsDirField` and `DcpUserBeforeCard` now hold their own theme state
+  and set the variables inline, same pattern as the rail dock and the viewer.
+  Re-measured after the fix: dark labels **17.45**, hints **12.11**, light card
+  minimum **5.80**, zero pairs below 4.5 in either appearance.
+- **Host primitive ON-switch fill is light-mode in dark on the bundle page —
+  NOT fixed (host territory).** On the plugin bundle detail page in dark
+  appearance every ON `[role="switch"]` track computes to `rgb(249,250,251)`
+  with a dark knob — including the host's own switches (Components "Running"
+  toggle, uninstall row), while OFF tracks compute correctly dark
+  (`rgba(255,255,255,0.16)` + grey knob). Our switches inherit the primitive's
+  styling identically; overriding host primitive CSS from plugin CSS would
+  violate the `.dcp-` scoping rule. Recorded, not worked around.
+- **Segmented control verified, not a defect.** Dark: active tab text
+  `rgb(249,250,251)` on the `rgb(35,35,36)` container, inactive
+  `rgb(207,211,214)`; both clear 4.5:1 comfortably.
+- **Collapsed sent-history card click test not run live.** It only renders after
+  a real user message referencing a staged file is sent in the live session;
+  sending one was out of scope for a visual audit. The code path was verified by
+  reading (`DcpUserBeforeCard` onClick -> `setStore({ viewer: { …, readOnly: true } })`)
+  and the same viewer was live-tested through a tile (open, Escape-to-close).
+  The card now carries its theme tokens inline (fix class above).
+- **Synthetic multi-line `ClipboardEvent` paste duplicates inline inserts.**
+  A programmatically dispatched `ClipboardEvent` with a `DataTransfer` left the
+  draft with repeated inline copies; a native Ctrl+V paste is clean (draft = a
+  single mention). Test-harness artifact, not a product defect; audit
+  screenshots use native paste.
+- **Pre-existing host console noise, unrelated to the plugin:**
+  `[deepseek-account] account read failed {field: profile}` and the
+  notification-read failure appear on every load.
