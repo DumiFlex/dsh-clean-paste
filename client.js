@@ -1889,7 +1889,15 @@ window.__ModuleLoader__.load({
       const cd = e.clipboardData;
       if (!cd) return false;
       const sid = sessionIdOverride || sessionIdOf(target) || 'session';
-      const hasImage = cd.types && Array.prototype.some.call(cd.types, (t) => /image\//i.test(t));
+      // Chrome reports file-only clipboard content with types ["Files"]: the MIME
+      // type lives on the dataTransfer items alone, so image files must be
+      // detected through both channels. Measured 2026-12-09 on a real Ctrl+V
+      // paste of a png: types ["Files"], items[0] { kind: "file", type:
+      // "image/png" }; a types-only check silently skipped every image paste.
+      const imgItem = cd.items
+        ? Array.prototype.find.call(cd.items, (it) => (it.type || '').indexOf('image/') === 0)
+        : null;
+      const hasImage = !!imgItem || !!(cd.types && Array.prototype.some.call(cd.types, (t) => /image\//i.test(t)));
 
       let text = null;
       try {
@@ -1910,9 +1918,6 @@ window.__ModuleLoader__.load({
       // renders its native tile/preview and lightbox (Task 3 image routing).
       // With no published seat or no File from the clipboard, fall through and
       // leave the paste to the host's own path untouched.
-      const imgItem = hasImage && cd.items
-        ? Array.prototype.find.call(cd.items, (it) => (it.type || '').indexOf('image/') === 0)
-        : null;
       const imgFile = imgItem && typeof imgItem.getAsFile === 'function' ? imgItem.getAsFile() : null;
       const handoff = mode === 'native' && imgFile ? ownerAddFilesFor(sid) : null;
       if (!wantStageText && !wantStageImage && !handoff) return false; // short/inline paste untouched
