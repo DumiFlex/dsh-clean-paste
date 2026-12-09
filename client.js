@@ -1451,6 +1451,15 @@ window.__ModuleLoader__.load({
       const matched = props && props.matched;
       const nodeRef = useRef(null);
       const [info, setInfo] = useState(null);
+      // The card lands inside the host's message list, outside every seat root
+      // that carries the --dcp-* variables inline; without its own themeStyle
+      // it would keep the light fallbacks in dark appearance.
+      const [theme, setTheme] = useState(() => themeTokens());
+      useEffect(() => {
+        let tObs = null;
+        try { tObs = watchTheme(() => setTheme(themeTokens())); } catch {}
+        return () => { if (tObs) { try { tObs.disconnect(); } catch {} } };
+      }, []);
       useSyncExternalStore(subCards, getCardsVersion, getCardsVersion);
       const version = getCardsVersion();
 
@@ -1478,6 +1487,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         ref: nodeRef,
         className: 'dcp-card-collapsed', role: 'button', tabIndex: 0, title: 'Open staged file',
+        style: themeStyle(theme),
         onClick: () => setStore({ viewer: { sessionId: s, file: { name: fname, rel: '.dsh/pastes/' + fname, bytes: 0, lines: 0, mime: 'text/plain', secret: false }, readOnly: true } }),
       },
         h('span', { className: 'dcp-badge' }, 'PASTE'),
