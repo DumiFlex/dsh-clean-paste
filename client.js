@@ -384,6 +384,7 @@ window.__ModuleLoader__.load({
       prevDrafts: new Map(),   // normSid -> draft as seen before the latest change
       rawSids: new Map(),      // normSid -> the raw session id the surfaces use
       undoStacks: new Map(),   // normSid -> undo entry[] (in-memory; undo does not survive a reload)
+      addFiles: new Map(),     // normSid -> { onAddFiles(files, dirs), readFileDrag } from the seat owner props
       busy: 0,
     };
     let reconcileTimer = null;
@@ -418,6 +419,18 @@ window.__ModuleLoader__.load({
     function ownerController(sid) {
       const k = normSid(sid);
       return owner.controllers.get(k) || owner.controllers.get('') || null;
+    }
+    // The attachments seat is the only surface that receives the seat owner
+    // prop onAddFiles, so it publishes it here and the paste guard (which
+    // registers into conversation.input.left instead) can hand image files to
+    // DSH's own pipeline through the same documented entry the host uses.
+    function ownerPublishAddFiles(sid, onAddFiles, readFileDrag) {
+      const k = normSid(sid);
+      if (typeof onAddFiles !== 'function') { owner.addFiles.delete(k); return; }
+      owner.addFiles.set(k, { onAddFiles, readFileDrag: typeof readFileDrag === 'function' ? readFileDrag : null });
+    }
+    function ownerAddFilesFor(sid) {
+      return owner.addFiles.get(normSid(sid)) || owner.addFiles.get('') || null;
     }
     function ownerSidOf() { return owner.activeSid; }
     function ownerTiles(sid) {
@@ -1035,15 +1048,7 @@ window.__ModuleLoader__.load({
         }).catch(reject);
       });
     }
-    function modelIsVision() {
-      // Best-effort: read the composer's model id and check a vision hint.
-      try {
-        const m = document.querySelector('[data-model-id], [data-model-name]');
-        if (!m) return false;
-        const id = m.getAttribute('data-model-id') || m.getAttribute('data-model-name') || '';
-        return /vision|vl|gpt-4o|gpt-4\.1|multimodal|omni/i.test(id);
-      } catch { return false; }
-    }
+
 
     // =================================================================
     // React components
@@ -1488,6 +1493,17 @@ window.__ModuleLoader__.load({
           try { if (wheel && el) el.removeEventListener('wheel', wheel); } catch {}
         };
       }, [itemCount, updateScroll]);
+      // Publish the seat owner's onAddFiles for the other surfaces: the paste
+      // guard registers into conversation.input.left instead of the seat, so
+      // it reaches the host pipeline through this publication (Task 3 image
+      // handoff). Unpublished on unmount / prop loss so a stale seat can never
+      // swallow a paste.
+      useEffect(() => {
+        if (!ownerProps) return undefined;
+        ownerPublishAddFiles(sessionId, props.onAddFiles, props.readFileDrag);
+        return () => ownerPublishAddFiles(sessionId, null);
+      }, [ownerProps, props.onAddFiles, props.readFileDrag, sessionId]);
+
       // Host ComposerAttachments behaviour: the mounted view owns the
       // document-level file-drop listeners and the drop invitation while a
       // drag is over the page.
@@ -1754,12 +1770,11 @@ window.__ModuleLoader__.load({
     // Paste interception
     // =================================================================
     async function handleImagePaste(ev, cd, item, sid) {
-      // returns a staged record or null (null => keep native)
-      const mode = SETTINGS.imageMode;
-      if (mode === 'native') return null;
-      if (mode === 'file-for-non-vision' && modelIsVision()) return null;
-      // 'file-always' or 'file-for-non-vision' (non-vision): stage
-      const blob = item.getAsFile();
+      // Returns a staged record, or null when the clipboard item carries no
+      // File. Both file modes stage: DSH does not document a way to detect the
+      // session model's vision capability, so 'file-for-non-vision' falls back
+      // to the same staging as 'file-always' (recorded in NOTES.md).
+      const blob = item && typeof item.getAsFile === 'function' ? item.getAsFile() : null;
       if (!blob) return null;
       let png = blob, mime = 'image/png';
       try { png = await blobToPngBlob(blob); } catch { png = blob; mime = blob.type || 'image/png'; }
@@ -1887,18 +1902,30 @@ window.__ModuleLoader__.load({
 
       const textOver = text != null && (text.length > SETTINGS.charThreshold || lineCount(text) > SETTINGS.lineThreshold);
       const wantStageText = textOver && text.length > 0;
-      const wantStageImage = hasImage && SETTINGS.imageMode !== 'native';
-      if (!wantStageText && !wantStageImage) return false; // short/inline paste untouched
+      const mode = SETTINGS.imageMode;
+      const wantStageImage = hasImage && mode !== 'native';
+      // Native mode stages nothing and renders no dcp tile: the image file is
+      // handed to DSH's own pipeline through the seat owner prop onAddFiles,
+      // the same documented entry the host's attachment view uses, so the host
+      // renders its native tile/preview and lightbox (Task 3 image routing).
+      // With no published seat or no File from the clipboard, fall through and
+      // leave the paste to the host's own path untouched.
+      const imgItem = hasImage && cd.items
+        ? Array.prototype.find.call(cd.items, (it) => (it.type || '').indexOf('image/') === 0)
+        : null;
+      const imgFile = imgItem && typeof imgItem.getAsFile === 'function' ? imgItem.getAsFile() : null;
+      const handoff = mode === 'native' && imgFile ? ownerAddFilesFor(sid) : null;
+      if (!wantStageText && !wantStageImage && !handoff) return false; // short/inline paste untouched
 
       e.preventDefault();
       (async () => {
         try {
+          if (handoff) {
+            handoff.onAddFiles([imgFile], new Set());
+          }
           if (wantStageImage) {
-            const item = cd.items && Array.prototype.find.call(cd.items, (it) => (it.type || '').indexOf('image/') === 0);
-            if (item && item.getAsFile) {
-              const rec = await handleImagePaste(e, cd, item, sid);
-              if (rec) await ownerAddTile(sid, rec, { composerEl, setDraft, draft });
-            }
+            const rec = await handleImagePaste(e, cd, imgItem, sid);
+            if (rec) await ownerAddTile(sid, rec, { composerEl, setDraft, draft });
           }
           if (wantStageText) {
             const name = SETTINGS.smartAutoNaming ? smartName(text) : ('paste-' + Date.now() + '.txt');
@@ -2018,7 +2045,7 @@ window.__ModuleLoader__.load({
         imageModeFileAlwaysHint: 'Write every pasted image to img-<timestamp>.png in the save folder.',
         imageModeFileForNonVision: 'Save for non-vision models',
         imageModeFileForNonVisionShort: 'Non-vision',
-        imageModeFileForNonVisionHint: 'Native while the model sees images, a saved file otherwise.',
+        imageModeFileForNonVisionHint: 'Stages a file like "Always file": DSH does not document the model vision capability, so this mode cannot detect it yet.',
         browse: 'Browse…',
         browseHint: 'Pick the folder with the workspace directory chooser.',
         enableTextToFile: 'Convert large pastes to files',
@@ -2057,7 +2084,7 @@ window.__ModuleLoader__.load({
         imageModeFileAlwaysHint: '把每次粘贴的图片写成保存目录里的 img-<时间戳>.png。',
         imageModeFileForNonVision: '为非视觉模型存文件',
         imageModeFileForNonVisionShort: '非视觉时存文件',
-        imageModeFileForNonVisionHint: '模型能看图时保持原生，否则存成文件。',
+        imageModeFileForNonVisionHint: '与"总是存成文件"相同：DSH 未提供模型视觉能力的文档接口，暂无法检测。',
         browse: '浏览…',
         browseHint: '用工作区目录选择器挑一个文件夹。',
         enableTextToFile: '把大块粘贴转成文件',
