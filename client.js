@@ -43,8 +43,17 @@ window.__ModuleLoader__.load({
 
     // ---------------- theme ----------------
     const claudeStyle = () => !!(document.body && document.body.hasAttribute('data-dsh-claude-style'));
+    // Skin and host tokens are registered on <body> (measured: the claude skin
+    // defines --dsh-claude-* on body; --dsw-alias-* likewise). Reading them off
+    // documentElement returns "" and silently forces every fallback, which
+    // painted light-only fallback colours (white tiles, #111 labels) in dark.
     function cv(name, fallback) {
-      try { const v = getComputedStyle(document.documentElement).getPropertyValue(name); return (v && v.trim()) || fallback; }
+      try {
+        const v = getComputedStyle(document.body || document.documentElement).getPropertyValue(name);
+        if (v && v.trim()) return v.trim();
+        const h = getComputedStyle(document.documentElement).getPropertyValue(name);
+        return (h && h.trim()) || fallback;
+      }
       catch { return fallback; }
     }
     function themeTokens() {
