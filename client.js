@@ -1093,11 +1093,24 @@ window.__ModuleLoader__.load({
     function useFuseSurface() {
       const [fuse, setFuse] = useState(() => probeFuseSurface());
       useEffect(() => {
+        // The probe reads computed style, and a read performed synchronously
+        // inside a MutationObserver callback can return the pre-recalc value
+        // (measured on both profiles: borderTopWidth 0px inside the callback
+        // vs 1px on the same node one tick later, same stylesheet). Defer every
+        // recompute to the next animation frame, where style recalc has
+        // settled, and collapse bursts of mutations into one probe.
+        let pending = false;
         const recompute = () => {
-          const f = probeFuseSurface();
-          setFuse((p) => (p === null && f === null) ? p
-            : (p && f && p.bg === f.bg && p.line === f.line && p.radius === f.radius ? p : f));
+          if (pending) return;
+          pending = true;
+          requestAnimationFrame(() => {
+            pending = false;
+            const f = probeFuseSurface();
+            setFuse((p) => (p === null && f === null) ? p
+              : (p && f && p.bg === f.bg && p.line === f.line && p.radius === f.radius ? p : f));
+          });
         };
+        recompute(); // settle once after mount, outside the mount dispatch
         let obs = null;
         try {
           obs = new MutationObserver(recompute);
