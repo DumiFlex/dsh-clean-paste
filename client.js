@@ -249,7 +249,7 @@ window.__ModuleLoader__.load({
       // corner tools (×, pencil for pastes) revealed on hover/focus.
       '.dcp-tile{position:relative;flex:none;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;width:78px;height:78px;box-sizing:border-box;padding:6px 8px;border-radius:var(--dcp-radius,10px);background:color-mix(in srgb, var(--dcp-label,#111) 6%, var(--dcp-card,#fff));border:1px solid color-mix(in srgb, var(--dcp-label,#111) 24%, transparent);cursor:pointer;overflow:hidden;transition:width .18s ease,height .18s ease,border-radius .18s ease,padding .18s ease}',
       '.dcp-tile:hover,.dcp-tile:focus-visible{background:var(--dcp-hover,rgba(120,120,120,.07))}',
-      '.dcp-tile-badge{position:absolute;top:4px;left:4px;font-size:8px;font-weight:700;letter-spacing:.03em;padding:0 4px;border-radius:4px;background:var(--dcp-badgebg,rgba(120,120,120,.12));color:var(--dcp-accent,#247bbf);white-space:nowrap}',
+      '.dcp-tile-badge{position:absolute;top:4px;left:4px;height:11px;line-height:11px;box-sizing:border-box;font-size:7.5px;font-weight:700;letter-spacing:.03em;padding:0 3px;border-radius:3px;background:var(--dcp-badgebg,rgba(120,120,120,.12));color:var(--dcp-accent,#247bbf);white-space:nowrap}',
       '.dcp-tile-badge.secret{background:var(--dcp-warnbg,rgba(201,130,29,.16));color:var(--dcp-accent,#c9821d)}',
       '.dcp-tile-tools{position:absolute;top:4px;right:4px;display:flex;gap:2px;opacity:0;transition:opacity .12s ease}',
       '.dcp-tile:hover .dcp-tile-tools,.dcp-tile:focus-within .dcp-tile-tools{opacity:1}',
