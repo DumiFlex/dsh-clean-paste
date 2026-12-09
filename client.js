@@ -2061,7 +2061,7 @@ window.__ModuleLoader__.load({
     // so the offset is measured from the DOM rather than guessed — a theme or a
     // host change moves it with the field instead of leaving the button adrift.
     function DcpSettingsDirField(props) {
-      const { t, disabled, valueField, onBrowse } = props;
+      const { t, disabled, valueField, onBrowse, theme } = props;
       const P = PRIMITIVES;
       const [offset, setOffset] = useState(38);
       useEffect(() => {
@@ -2089,13 +2089,23 @@ window.__ModuleLoader__.load({
             title: t('browseHint'), 'aria-label': t('browse'),
             onClick: () => { if (onBrowse) onBrowse(); },
           }, t('browse'));
-      return h('div', { className: 'dcp-settings-dir' },
+      return h('div', { className: 'dcp-settings-dir', style: themeStyle(theme) },
         h('div', { className: 'dcp-settings-dir-field' }, valueField('saveDir', t('saveDir'), t('saveDirHint'))),
         h('div', { className: 'dcp-settings-dir-action', style: { marginTop: offset + 'px' } }, chooser));
     }
 
     function DcpSettingsCard(props) {
       const { t } = props;
+      // The settings card lives outside the composer seat, so the --dcp-* token
+      // variables the rail and viewer carry inline are not in scope here. Without
+      // them every var(--dcp-…, fallback) silently takes the light-mode fallback
+      // and dark theme renders near-black text on a near-black page.
+      const [theme, setTheme] = useState(() => themeTokens());
+      useEffect(() => {
+        let tObs = null;
+        try { tObs = watchTheme(() => setTheme(themeTokens())); } catch {}
+        return () => { if (tObs) { try { tObs.disconnect(); } catch {} } };
+      }, []);
       const state = props.useDcpSettings((s) => s);
       if (props.view === 'summary') return t('summary');
       const P = PRIMITIVES;
@@ -2145,7 +2155,7 @@ window.__ModuleLoader__.load({
               'aria-label': label,
               onChange: (e) => props.edit(name, e.target.value),
             }, options.map((o) => h('option', { key: o.value, value: o.value }, o.label)));
-        return h('div', { className: 'dcp-settings-row dcp-settings-row-col' },
+        return h('div', { className: 'dcp-settings-row dcp-settings-row-col', style: themeStyle(theme) },
           h('span', { className: 'dcp-settings-row-label' }, label),
           control,
           h('span', { className: 'dcp-settings-row-hint' }, (active && active.hint) || hint));
@@ -2155,12 +2165,12 @@ window.__ModuleLoader__.load({
       // the in-app Miller surface depending on the deployment. The alignment lives
       // in DcpSettingsDirField, which measures the field instead of guessing.
       const dirField = () => h(DcpSettingsDirField, {
-        key: 'saveDir', t, disabled, valueField, onBrowse: props.browse,
+        key: 'saveDir', t, disabled, valueField, theme, onBrowse: props.browse,
       });
       return h(P.SettingsForm, {
         labels: settingsLabels(t), state, onSave: props.save, onDiscard: props.discard,
       },
-        h('div', { className: 'dcp-settings-toggles' },
+        h('div', { className: 'dcp-settings-toggles', style: themeStyle(theme) },
           toggles.map(([name, hintName]) => h(DcpSettingsToggle, {
             key: name, t, state, props, name, disabled,
             label: t(name), hint: t(hintName),
