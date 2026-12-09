@@ -246,6 +246,22 @@ window.__ModuleLoader__.load({
       // conversation.input.attachments; the host's own row lived there with
       // the same pull-back, so the card's flex column keeps its rhythm.
       '[data-slot="conversation.input.attachments"] .dcp-dock{width:100%!important;max-width:none!important;box-sizing:border-box;min-width:0;flex:0 1 auto;padding:2px 10px 0;margin-bottom:-6px}',
+      // ---- Task 9: fused rail strip ----
+      // When the probe finds a bordered surface the dock becomes that
+      // panel's top strip: the surface's own background, its radius on the
+      // top corners, a 1px line on top/left/right and none below. The
+      // attributes and variables come from the dock itself (data-dcp-fused,
+      // --dcp-fuse-*), never from host class names.
+      '.dcp-dock[data-dcp-fused]{background:var(--dcp-fuse-bg);border-top:1px solid var(--dcp-fuse-line);border-left:1px solid var(--dcp-fuse-line);border-right:1px solid var(--dcp-fuse-line);border-bottom:0;border-radius:var(--dcp-fuse-radius) var(--dcp-fuse-radius) 0 0;box-sizing:border-box}',
+      // Seam closing, pure CSS, no host DOM mutation. Shape (a): the input
+      // panel is a following sibling of the dock (hosts whose seat wrapper
+      // generates no box) — the specced sibling rule. Shape (b): the seat
+      // wrapper nests the dock (display:contents here) so the sibling rule
+      // cannot match; the :has() variant reaches the input panel through the
+      // composer card with attribute selectors only. Both drop the panel's
+      // top line and pull it up under the dock so one outline remains.
+      '.dcp-dock[data-dcp-fused] ~ *:has([data-composer-input]){border-top-width:0;border-top-left-radius:0;border-top-right-radius:0;margin-top:-1px}',
+      '[data-composer-card]:has(.dcp-dock[data-dcp-fused]) [data-input-scroll]{border-top-width:0;border-top-left-radius:0;border-top-right-radius:0;margin-top:-1px}',
       // Host draft attachments in tile vocabulary: image thumbnails fill the
       // square (host ComposerAttachments behaviour), file tiles carry the
       // paste tile's badge/name/meta lines with the host upload states.
@@ -1027,6 +1043,56 @@ window.__ModuleLoader__.load({
       };
     }
 
+    // ---- Task 9: fused rail strip ----
+    // The surface probe: nearest ancestor of [data-composer-input] whose
+    // computed top border is wider than zero. Hosts that wrap the composer in
+    // a bordered panel hand us its background, border colour and radius so
+    // the dock can sit on that panel as its top strip. Base-skin composers
+    // draw no top border at all (measured: borderTopWidth 0px across the whole
+    // ancestor chain), the probe returns null and the dock keeps today's
+    // unfused placement — the degradation the seat contract promises.
+    function probeFuseSurface() {
+      try {
+        const input = document.querySelector('[data-composer-input]');
+        if (!input) return null;
+        let n = input.parentElement;
+        while (n && n.nodeType === 1 && n !== document.body) {
+          const cs = getComputedStyle(n);
+          if (parseFloat(cs.borderTopWidth) > 0) {
+            const r = parseFloat(cs.borderTopLeftRadius);
+            return { bg: cs.backgroundColor, line: cs.borderTopColor, radius: (isNaN(r) ? 0 : r) + 'px' };
+          }
+          n = n.parentElement;
+        }
+        return null;
+      } catch { return null; }
+    }
+    function fuseVars(fuse) {
+      if (!fuse) return null;
+      return { '--dcp-fuse-bg': fuse.bg, '--dcp-fuse-line': fuse.line, '--dcp-fuse-radius': fuse.radius };
+    }
+    // Fused placement lives in three pieces: the --dcp-fuse-* variables and
+    // the data-dcp-fused attribute on our own dock (set only when the probe
+    // found a surface), the dock's strip CSS below, and the pure-CSS seam
+    // rules. Nothing here names a host class or touches host DOM.
+    function useFuseSurface() {
+      const [fuse, setFuse] = useState(() => probeFuseSurface());
+      useEffect(() => {
+        const recompute = () => {
+          const f = probeFuseSurface();
+          setFuse((p) => (p === null && f === null) ? p
+            : (p && f && p.bg === f.bg && p.line === f.line && p.radius === f.radius ? p : f));
+        };
+        let obs = null;
+        try {
+          obs = new MutationObserver(recompute);
+          obs.observe(document.documentElement, { attributes: true });
+          obs.observe(document.body, { attributes: true });
+        } catch {}
+        return () => { if (obs) { try { obs.disconnect(); } catch {} } };
+      }, []);
+      return fuse;
+    }
     // One rail tile (Task 1 vocabulary): square tile, type badge top-left
     // (TXT/IMG/DOC/PDF style), name line, meta line (`N lines · size` for
     // text, size only otherwise), corner × on hover/focus, pencil only for
@@ -1072,6 +1138,7 @@ window.__ModuleLoader__.load({
       const railRef = useRef(null);
       const [sessionId, setSessionId] = useState(props.sessionId || (props.session && props.session.id) || null);
       const [theme, setTheme] = useState(() => themeTokens());
+      const fuse = useFuseSurface();
       const [scroll, setScroll] = useState({ left: false, right: false });
       const tl = (key) => (typeof props.t === 'function' ? props.t(key) : (TILE_COPY.en[key] || key));
       useSyncExternalStore(subCards, getCardsVersion, getCardsVersion);
@@ -1158,7 +1225,9 @@ window.__ModuleLoader__.load({
       if (seatLive) return null;
       if (!tiles.length && !depth) return null;
       return h('div', {
-        ref: nodeRef, className: 'dcp-dock', style: themeStyle(theme),
+        ref: nodeRef, className: 'dcp-dock',
+        style: fuse ? Object.assign(themeStyle(theme), fuseVars(fuse)) : themeStyle(theme),
+        'data-dcp-fused': fuse ? '1' : undefined,
       },
         tiles.length ? h('div', { className: 'dcp-rail-wrap' },
           scroll.left ? h('button', { type: 'button', className: 'dcp-rail-arrow', 'aria-label': tl('scrollLeft'), title: tl('scrollLeft'), onClick: () => scrollByDir(-1) }, '‹') : null,
@@ -1269,6 +1338,7 @@ window.__ModuleLoader__.load({
       const prevCount = useRef(-1);
       const [sessionId, setSessionId] = useState(props.sessionId || null);
       const [theme, setTheme] = useState(() => themeTokens());
+      const fuse = useFuseSurface();
       const [scroll, setScroll] = useState({ left: false, right: false });
       const [dragActive, setDragActive] = useState(false);
       const tl = (key) => (typeof props.t === 'function' ? props.t(key) : (TILE_COPY.en[key] || key));
@@ -1410,7 +1480,9 @@ window.__ModuleLoader__.load({
         if (el) el.scrollBy({ left: dir * Math.max(120, Math.round(el.clientWidth * 0.8)), behavior: 'smooth' });
       };
       return h('div', {
-        ref: nodeRef, className: 'dcp-dock dcp-dock-attachments', style: themeStyle(theme),
+        ref: nodeRef, className: 'dcp-dock dcp-dock-attachments',
+        style: fuse ? Object.assign(themeStyle(theme), fuseVars(fuse)) : themeStyle(theme),
+        'data-dcp-fused': fuse ? '1' : undefined,
       },
         itemCount ? h('div', { className: 'dcp-rail-wrap' },
           scroll.left ? h('button', { type: 'button', className: 'dcp-rail-arrow', 'aria-label': tl('scrollLeft'), title: tl('scrollLeft'), onClick: () => scrollByDir(-1) }, '‹') : null,
