@@ -387,3 +387,18 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
 - **Drop path unchanged.** The document-level drop listener already routes
   every drop (images included) through `onAddFiles` in all three modes, which
   is the host pipeline; Task 3 only aligned paste with it.
+- **Clipboard image detection reads `dataTransfer.items`, not only `types`
+  (commit 9647e7b).** Measured 2026-12-09 on a real Ctrl+V png paste on the
+  clean profile: `clipboardData.types` is `["Files"]` — Chrome reports
+  file-only clipboard content under the literal type `Files` — and the MIME
+  lives on `items[0]` alone (`{ kind: "file", type: "image/png" }`). The
+  types-only `hasImage` check therefore returned false for every image paste:
+  in the file modes the guard bailed and the host's own paste path added a
+  failing upload tile instead of the staged file. Detection now ORs both
+  channels. Gate re-verified per mode on http://127.0.0.1:3080:
+  `file-always` and `file-for-non-vision` stage `img-<timestamp>.png` plus a
+  dcp tile and a mention with no host tile; `native` stages nothing and hands
+  the file to `onAddFiles` (phase probe: propagation stops at document
+  capture, the target phase never fires, so the host tile comes from the
+  handoff, not the host paste path); a >threshold text paste still produces a
+  dcp tile. Gate screenshots: `docs/screenshots/audit-task3-*.png`.
