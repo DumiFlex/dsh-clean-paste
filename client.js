@@ -56,8 +56,20 @@ window.__ModuleLoader__.load({
       }
       catch { return fallback; }
     }
+    function isDark() {
+      try {
+        return !!(document.body && document.body.hasAttribute('data-ds-dark-theme')) ||
+          document.documentElement.getAttribute('data-ds-theme-source') === 'dark';
+      } catch { return false; }
+    }
     function themeTokens() {
+      // Badge tints are color-mix over transparent so the tint sits on whatever
+      // surface the tile has. Feeding the raw warn/accent COLOUR as the badge
+      // background (the previous default branch) painted accent-on-accent:
+      // measured badge bg rgb(245,158,11) == badge fg rgb(245,158,11) → 1:1.
+      const mix = (c, pct) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
       if (claudeStyle()) {
+        const accent = cv('--dsh-claude-accent', isDark() ? '#f0a184' : '#a8502f');
         return {
           card: cv('--dsh-claude-card', '#ffffff'),
           chip: cv('--dsh-claude-chip', '#f9f9f9'),
@@ -70,11 +82,23 @@ window.__ModuleLoader__.load({
           run: cv('--dsh-claude-run-color', 'var(--dsw-alias-brand-primary)'),
           label: cv('--dsw-alias-label-primary', '#111'),
           label2: cv('--dsw-alias-label-secondary', '#555'),
-          accent: '#d97757',
-          badgeBg: cv('--dsh-claude-inline-code-bg', 'rgba(217,119,87,.12)'),
+          // Rust identity, but the flat #d97757 measured 2.5-2.7:1 as text on
+          // the rust/warn tints in light — too dark for dark surfaces, too
+          // light for light ones. Per-appearance fallbacks keep the hue and
+          // clear 4.5:1 both ways (measured 4.6:1 light, 6.7:1 dark).
+          accent,
+          badgeBg: mix(accent, 15),
+          warnbg: mix(accent, 18),
           fontCode: cv('--dsh-claude-font-code', 'ui-monospace, SFMono-Regular, Menlo, monospace'),
         };
       }
+      // The host warn alias is ONE value (#f59e0b) in both appearances — fine
+      // as text on dark (5.5:1) but 1.9:1 on the light tint. Light therefore
+      // reads a light-only token (absent today, honoured if the host adds one)
+      // with a dark-amber fallback that clears 4.5:1 on the light tint.
+      const accent = isDark()
+        ? cv('--dsw-alias-state-warn-primary', '#e8b04b')
+        : cv('--dsw-alias-state-warn-primary-light', '#8a5a10');
       return {
         card: cv('--dsw-alias-bg-layer-1', '#fff'),
         chip: cv('--dsw-alias-bg-layer-2', '#f6f6f6'),
@@ -87,8 +111,9 @@ window.__ModuleLoader__.load({
         run: cv('--dsw-alias-brand-primary', '#247bbf'),
         label: cv('--dsw-alias-label-primary', '#111'),
         label2: cv('--dsw-alias-label-secondary', '#555'),
-        accent: cv('--dsw-alias-state-warn-primary', '#c9821d'),
-        badgeBg: cv('--dsw-alias-state-warn-primary', 'rgba(201,130,29,.14)'),
+        accent,
+        badgeBg: mix(accent, 15),
+        warnbg: mix(accent, 18),
         fontCode: cv('--dsw-alias-font-code', 'ui-monospace, SFMono-Regular, Menlo, monospace'),
       };
     }
@@ -985,7 +1010,7 @@ window.__ModuleLoader__.load({
         '--dcp-card': t.card, '--dcp-chip': t.chip, '--dcp-border': t.border,
         '--dcp-radius': t.radius, '--dcp-divider': t.divider, '--dcp-hover': t.hover,
         '--dcp-label': t.label, '--dcp-label2': t.label2, '--dcp-accent': t.accent,
-        '--dcp-warnbg': t.badgeBg, '--dcp-badgebg': t.badgeBg, '--dcp-fontcode': t.fontCode,
+        '--dcp-warnbg': t.warnbg || t.badgeBg, '--dcp-badgebg': t.badgeBg, '--dcp-fontcode': t.fontCode,
         '--dcp-run': t.run,
       };
     }
