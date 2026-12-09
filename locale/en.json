@@ -32,5 +32,11 @@
   "dsh-clean-paste.tile.uploadFailed": "Upload failed",
   "dsh-clean-paste.tile.retryUpload": "Retry upload",
   "dsh-clean-paste.tile.dropTitle": "Drop files to attach them to the message",
-  "dsh-clean-paste.tile.dropBlocked": "Files cannot be dropped here"
+  "dsh-clean-paste.tile.dropBlocked": "Files cannot be dropped here",
+  "dsh-clean-paste.tile.panelTitle": "Clean paste",
+  "dsh-clean-paste.tile.panelReadonly": "read-only preview",
+  "dsh-clean-paste.tile.panelAutosave": "autosave on edit",
+  "dsh-clean-paste.tile.panelSaved": "saved",
+  "dsh-clean-paste.tile.panelLoading": "loading…",
+  "dsh-clean-paste.tile.panelError": "error: "
 }

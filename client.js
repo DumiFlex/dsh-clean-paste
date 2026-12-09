@@ -170,6 +170,11 @@ window.__ModuleLoader__.load({
       '.dcp-overlay{position:fixed;inset:0;z-index:var(--dcp-overlay-z,2147480000);display:flex;justify-content:flex-end}',
       '.dcp-overlay::before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.18)}',
       '.dcp-viewer{position:relative;width:min(560px,92vw);height:100%;box-sizing:border-box;background:var(--dcp-card,#fff);border-left:var(--dcp-border,1px solid rgba(120,120,120,.22));display:flex;flex-direction:column;box-shadow:-12px 0 30px rgba(0,0,0,.18)}',
+      // Right-panel body (native/better faces): fills the pane column the host
+      // seat gives us; reuses the viewer's head/editor/gutter classes.
+      '.dcp-panel-root{height:100%;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;background:var(--dcp-card,#fff);color:var(--dcp-label,#111)}',
+      '.dcp-panel-root .dcp-v-foot{border-top:var(--dcp-divider,1px solid rgba(120,120,120,.18));padding:8px 12px;display:flex;gap:8px;align-items:center}',
+      '.dcp-panel-chip{font-size:12px;color:var(--dcp-label,#111)}',
       '.dcp-v-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:var(--dcp-divider,1px solid rgba(120,120,120,.18))}',
       '.dcp-v-head .dcp-fname{font-weight:600;font-size:13px;flex:1;min-width:0;border:0;background:transparent;color:var(--dcp-label,#111)}',
       '.dcp-v-head .dcp-fname:focus{outline:none}',
@@ -396,6 +401,8 @@ window.__ModuleLoader__.load({
         rail: 'Staged files',
         uploading: 'Uploading…', uploadFailed: 'Upload failed', retryUpload: 'Retry upload',
         dropTitle: 'Drop files to attach them to the message', dropBlocked: 'Files cannot be dropped here',
+        panelTitle: 'Clean paste', panelReadonly: 'read-only preview', panelAutosave: 'autosave on edit',
+        panelSaved: 'saved', panelLoading: 'loading…', panelError: 'error: ',
       },
       zh: {
         remove: '移除', convert: '转为行内文本', open: '打开查看器',
@@ -403,6 +410,8 @@ window.__ModuleLoader__.load({
         rail: '已暂存的文件',
         uploading: '上传中…', uploadFailed: '上传失败', retryUpload: '重试上传',
         dropTitle: '拖放文件以添加到消息', dropBlocked: '此处不能拖放文件',
+        panelTitle: '整洁粘贴', panelReadonly: '只读预览', panelAutosave: '编辑自动保存',
+        panelSaved: '已保存', panelLoading: '加载中…', panelError: '错误：',
       },
     };
 
@@ -443,6 +452,120 @@ window.__ModuleLoader__.load({
     function closeViewerFor(name) {
       const v = _store.viewer;
       if (v && v.file && v.file.name === name) setStore({ viewer: null });
+    }
+    // ---------------- right-panel document faces (task 4) ----------------
+    // Faces, feature-detected in apply(), never assumed:
+    //   native  @deepseek-ai/dsh-client-ui-sidebar-right — ctx.sidebarRightTabs
+    //           .register + ctx.sidebarRight.openTab, body rendered in the keyed
+    //           seat sidebar.right.pane.tab under the tab type's id;
+    //   better  ctx.get('betterSidebar')?.registerTab (present on profiles that
+    //           install the better-sidebar plugin);
+    //   overlay the existing shell.overlay slide-over (DcpViewer) — the last
+    //           fallback, and still the home of image previews and the
+    //           read-only sent-history cards.
+    const PANEL_TAB_ID = 'dsh-clean-paste-doc';
+    const PANEL_KIND = 'dcp-doc';
+    let panelFace = 'overlay';
+    let panelTabDisposer = null;
+    let betterPanel = null;
+    let panelOpenName = null;
+    // Resolved face calls, captured at detection: the cordis client ctx proxies
+    // service properties ("cannot get property X without inject"), so direct
+    // property reads throw — ctx.get(name) is the safe probe and the captured
+    // call keeps openPanel free of property access on the live ctx.
+    let panelNativeOpen = null;
+    let panelBetterOpen = null;
+    // Disposer handle for whatever the winning face registration returned;
+    // apply()'s teardown drains it alongside its own cleanups list.
+    const panelCleanups = [];
+    function panelIsImage(tile) {
+      return !!tile && (tile.kind === TILE_KINDS.image || (tile.mime || '').indexOf('image/') === 0);
+    }
+    function panelParams(tile, sid) {
+      // Paste tiles carry their text in memory: seed the panel editor from it
+      // so opening never depends on the host /read round-trip (the staged
+      // file stays the source of truth for saves and converts).
+      return { path: tile.rel, name: tile.name, tileKind: tile.kind || tileKindOf(tile), sessionId: String(sid || ''), text: typeof tile.text === 'string' ? tile.text : '' };
+    }
+    // openPanel(tile, sid): document tiles open in the right panel on the
+    // active face; image tiles keep today's viewer/preview; documents fall
+    // back to the slide-over when neither panel face exists.
+    function openPanel(tile, sid) {
+      if (!tile) return;
+      if (panelIsImage(tile)) { setStore({ viewer: { sessionId: String(sid || ownerSidOf()), file: tile, readOnly: false } }); return; }
+      const params = panelParams(tile, sid);
+      if (panelFace === 'overlay') {
+        try { setupPanelFaces(); } catch (e) { console.warn('[dcp] lazy panel face setup threw: ' + (e && e.message)); }
+      }
+      panelOpenName = tile.name;
+      if (panelFace === 'native' && typeof panelNativeOpen === 'function') {
+        try { panelNativeOpen(PANEL_KIND, { params: params }); return; } catch (e) { console.warn('[dcp] native panel open failed: ' + (e && e.message)); }
+      }
+      if (panelFace === 'better' && typeof panelBetterOpen === 'function') {
+        try { panelBetterOpen({ sessionId: params.sessionId, kind: PANEL_TAB_ID, params: params, revealIfOpened: true }); return; } catch (e) { console.warn('[dcp] better-sidebar panel open failed: ' + (e && e.message)); }
+      }
+      setStore({ viewer: { sessionId: params.sessionId, file: tile, readOnly: false } });
+    }
+    // closePanel(): external close request. The overlay face closes its
+    // viewer; native/better tabs close themselves from their body when the
+    // tile dies (DcpPanelBody), and the tab chip's own × closes them otherwise.
+    function closePanel() {
+      panelOpenName = null;
+      setStore({ viewer: null });
+    }
+    // Service resolution helpers. The cordis client ctx proxies service
+    // properties: reading one that is not in this plugin's inject list throws
+    // ("cannot get property X without inject"), and adding optional services to
+    // inject would stall the whole plugin where they are missing. ctx.get is
+    // the safe probe; reflect.get(name, false) is the second chance; the
+    // property read itself is the last, wrapped because it throws when the
+    // service is absent from this fiber.
+    function probeService(name) {
+      const c = HOST_CTX;
+      if (!c) return null;
+      try { if (typeof c.get === 'function') { const v = c.get(name); if (v) return v; } } catch {}
+      try { if (c.reflect && typeof c.reflect.get === 'function') { const v = c.reflect.get(name, false); if (v) return v; } } catch {}
+      try { return c[name] || null; } catch { return null; }
+    }
+    // Detect the panel faces in priority order and register what the winning
+    // face needs. Returns true when a face won; false leaves the slide-over.
+    function setupPanelFaces() {
+      if (panelFace !== 'overlay') return true;
+      const srTabs = probeService('sidebarRightTabs');
+      const srOpen = probeService('sidebarRight');
+      if (srTabs && typeof srTabs.register === 'function' && srOpen && typeof srOpen.openTab === 'function') {
+        panelFace = 'native';
+        panelNativeOpen = (kind, opts) => srOpen.openTab(kind, opts);
+        try {
+          // title MUST be a function: the host's openTab invokes
+          // definition.title(address) when creating the tab; a string title
+          // throws "definition.title is not a function" and the open silently
+          // falls back to the slide-over.
+          const disposeTabs = srTabs.register({ id: PANEL_TAB_ID, kind: PANEL_KIND, title: () => PANEL_TAB_ID, keepMounted: false });
+          if (typeof disposeTabs === 'function') panelCleanups.push(disposeTabs);
+        } catch (e) { console.warn('[dcp] sidebarRightTabs.register threw: ' + (e && e.message)); }
+        try {
+          HOST_CTX.slots.inject('sidebar.right.pane.tab', () => HOST_CTX.slots.register({
+            name: 'sidebar.right.pane.tab', key: PANEL_TAB_ID, locale: 'dcp-tiles',
+          }, DcpPanelBody));
+          HOST_CTX.slots.inject('sidebar.right.pane.tab.title', () => HOST_CTX.slots.register({
+            name: 'sidebar.right.pane.tab.title', key: PANEL_TAB_ID, locale: 'dcp-tiles',
+          }, DcpPanelTitle));
+        } catch (e) { console.warn('[dcp] panel body seat inject threw: ' + (e && e.message)); }
+        return true;
+      }
+      const bs = probeService('betterSidebar');
+      if (bs && typeof bs.registerTab === 'function') {
+        panelFace = 'better';
+        betterPanel = bs;
+        panelBetterOpen = (desc) => bs.openTab(desc);
+        try {
+          const disposeTab = bs.registerTab({ id: PANEL_TAB_ID, title: PANEL_TAB_ID, component: DcpPanelBody, dedupeKey: () => PANEL_TAB_ID });
+          if (typeof disposeTab === 'function') panelCleanups.push(disposeTab);
+        } catch (e) { console.warn('[dcp] betterSidebar.registerTab threw: ' + (e && e.message)); }
+        return true;
+      }
+      return false;
     }
     // Undo entries are transient: each expires UNDO_TTL_MS after its push so an
     // orphan ↺ strip (dock mounted with zero tiles) never outlives the mistake
@@ -1205,7 +1328,9 @@ window.__ModuleLoader__.load({
 
       const onOpen = useCallback((tile) => {
         ownerAttach(sessionId);
-        setStore({ viewer: { sessionId: sessionId, file: tile, readOnly: false } });
+        // Document tiles open in the right panel on the active face; image
+        // tiles keep the slide-over preview (openPanel decides).
+        openPanel(tile, sessionId);
       }, [sessionId]);
       const onRemove = useCallback((tile) => {
         ownerAttach(sessionId);
@@ -1421,7 +1546,9 @@ window.__ModuleLoader__.load({
 
       const onOpen = useCallback((tile) => {
         ownerAttach(sessionId);
-        setStore({ viewer: { sessionId: sessionId, file: tile, readOnly: false } });
+        // Document tiles open in the right panel on the active face; image
+        // tiles keep the slide-over preview (openPanel decides).
+        openPanel(tile, sessionId);
       }, [sessionId]);
       const onRemove = useCallback((tile) => {
         ownerAttach(sessionId);
@@ -1617,6 +1744,10 @@ window.__ModuleLoader__.load({
       const viewer = store.viewer;
       const [theme, setTheme] = useState(() => themeTokens());
       const [text, setText] = useState('');
+      // Latest text for the debounced save: the timeout callback closes over
+      // the render that SCHEDULED it, so reading `text` there saves one edit
+      // late; the ref is updated synchronously on every keystroke and load.
+      const textRef = useRef('');
       const [imgUrl, setImgUrl] = useState(null);
       const [loading, setLoading] = useState(false);
       const [err, setErr] = useState(null);
@@ -1655,7 +1786,7 @@ window.__ModuleLoader__.load({
             const r = await readBack(sessionId, file.name);
             if (!alive) return;
             if (isImage) { if (r.imageBase64) setImgUrl('data:' + (r.mime || file.mime) + ';base64,' + r.imageBase64); }
-            else { setText(r.text || ''); }
+            else { textRef.current = r.text || ''; setText(r.text || ''); }
           } catch (e) { if (alive) setErr(e.message); }
           finally { if (alive) setLoading(false); }
         })();
@@ -1668,13 +1799,14 @@ window.__ModuleLoader__.load({
         // whose tile is gone (removed while the panel was open).
         if (!loadCards(sessionId).some((c) => c.name === file.name)) return;
         try {
-          const r = await saveText(sessionId, file.name, text);
+          const r = await saveText(sessionId, file.name, textRef.current);
           file.bytes = r.bytes; file.lines = r.lines;
           setSaved(true); setTimeout(() => setSaved(false), 1500);
         } catch (e) { setErr(e.message); }
-      }, [sessionId, file, text, readOnly]);
+      }, [sessionId, file, readOnly]);
 
       const onEditorChange = useCallback((e) => {
+        textRef.current = e.target.value;
         setText(e.target.value); setSaved(false);
         if (saveTimer.current) clearTimeout(saveTimer.current);
         saveTimer.current = setTimeout(doSave, 600);
@@ -1764,6 +1896,123 @@ window.__ModuleLoader__.load({
           ),
         ),
       );
+    }
+
+    // =================================================================
+    // Right-panel document body (native / better-sidebar faces)
+    // =================================================================
+    // Navigation params arrive through the seat's useTabInfo prop. Paste
+    // tiles get an editable editor with a line-number gutter; file tiles get
+    // a read-only preview. The debounced save writes only while the tile
+    // still exists; removal while open cancels pending saves and closes the
+    // tab (no save fires after the tile is gone).
+    function DcpPanelBody(props) {
+      const info = (typeof props.useTabInfo === 'function' ? props.useTabInfo() : null) || {};
+      const tab = info.tab || info;
+      const nav = tab.navigation || {};
+      const params = nav.params || {};
+      const actions = tab.actions || {};
+      const name = params.name || '';
+      const sid = params.sessionId || '';
+      const tileKind = params.tileKind || TILE_KINDS.paste;
+      const readOnly = tileKind !== TILE_KINDS.paste;
+      const t = props.t || ((k) => k);
+      const [text, setText] = useState('');
+      // See DcpViewer: the debounced save must read the LATEST text, not the
+      // one captured by the render that scheduled the timeout.
+      const textRef = useRef('');
+      const [loading, setLoading] = useState(false);
+      const [err, setErr] = useState(null);
+      const [saved, setSaved] = useState(false);
+      const gutterRef = useRef(null);
+      const saveTimer = useRef(null);
+      useEffect(() => {
+        if (!name) return undefined;
+        let alive = true;
+        setLoading(true); setErr(null);
+        // Params carry the in-memory paste text when the tile has it; only a
+        // missing seed falls back to the staged file via the host /read route.
+        // Read-only file previews load through the same path.
+        const seeded = typeof params.text === 'string' ? params.text : '';
+        if (seeded) {
+          textRef.current = seeded; setText(seeded); setLoading(false);
+          return undefined;
+        }
+        (async () => {
+          try {
+            const r = await readBack(sid, name);
+            if (alive) { textRef.current = r.text || ''; setText(r.text || ''); }
+          } catch (e) { if (alive) setErr(e.message); }
+          finally { if (alive) setLoading(false); }
+        })();
+        return () => { alive = false; };
+      }, [name, sid, readOnly]);
+      // Removal while open: cancel the pending debounce, then close the tab.
+      useEffect(() => {
+        if (!name) return undefined;
+        const id = setInterval(() => {
+          if (loadCards(sid).some((c) => c.name === name)) return;
+          if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+          if (panelOpenName === name) panelOpenName = null;
+          if (typeof actions.close === 'function') { try { actions.close(); } catch {} }
+        }, 400);
+        return () => {
+          clearInterval(id);
+          if (saveTimer.current) { clearTimeout(saveTimer.current); saveTimer.current = null; }
+        };
+      }, [name, sid, actions]);
+      const doSave = useCallback(async () => {
+        if (readOnly) return;
+        // A debounced save must never write back to a file whose tile is gone.
+        if (!loadCards(sid).some((c) => c.name === name)) return;
+        try {
+          await saveText(sid, name, textRef.current);
+          setSaved(true); setTimeout(() => setSaved(false), 1500);
+        } catch (e) { setErr(e.message); }
+      }, [sid, name, readOnly]);
+      const onChange = useCallback((e) => {
+        textRef.current = e.target.value;
+        setText(e.target.value); setSaved(false);
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(doSave, 600);
+      }, [doSave]);
+      const onGutterScroll = useCallback((e) => {
+        if (gutterRef.current) gutterRef.current.scrollTop = e.target.scrollTop;
+      }, []);
+      const lines = text ? lineCount(text) : 0;
+      const gutter = [];
+      for (let i = 1; i <= Math.min(lines, 5000); i++) gutter.push(i);
+      return h('div', { className: 'dcp-panel-root dcp-cos', style: themeStyle(themeTokens()) },
+        h('div', { className: 'dcp-v-head' },
+          h('span', { className: 'dcp-fname' }, name),
+          h('span', { className: 'dcp-v-stats' }, lines + ' ' + t('lines')),
+        ),
+        h('div', { className: 'dcp-v-body' },
+          h('div', { className: 'dcp-v-editor-wrap' },
+            h('div', { ref: gutterRef, className: 'dcp-v-linenums', 'aria-hidden': 'true' }, gutter.map((n) => h('div', { key: n }, String(n)))),
+            h('textarea', {
+              className: 'dcp-v-editor', value: text, readOnly: readOnly,
+              'aria-label': readOnly ? t('panelReadonly') : name,
+              onChange: onChange, onScroll: onGutterScroll, spellCheck: false, wrap: 'off',
+            }),
+          ),
+        ),
+        h('div', { className: 'dcp-v-foot' },
+          readOnly
+            ? h('span', { className: 'dcp-v-notice' }, t('panelReadonly'))
+            : h('span', { className: 'dcp-v-notice' },
+                saved ? t('panelSaved') : (err ? (t('panelError') + err) : (loading ? t('panelLoading') : t('panelAutosave')))),
+        ),
+      );
+    }
+
+    // Chip title for the panel tab: the staged file's name.
+    function DcpPanelTitle(props) {
+      const info = (typeof props.useTabInfo === 'function' ? props.useTabInfo() : null) || {};
+      const tab = info.tab || info;
+      const params = (tab.navigation || {}).params || {};
+      const t = props.t || ((k) => k);
+      return h('span', { className: 'dcp-panel-chip' }, params.name || t('panelTitle'));
     }
 
     // =================================================================
@@ -2334,7 +2583,12 @@ window.__ModuleLoader__.load({
         console.warn('[dsh-clean-paste] settings card skipped: dsh-client-ui-primitives is not resolvable');
         return null;
       }
-      try { ctx.locale.register(SETTINGS_NS, SETTINGS_COPY); } catch (e) { /* already registered */ }
+      try {
+        // Capture the disposer when the locale API offers one: without it an
+        // HMR re-apply double-registers and the host logs a duplicate warning.
+        const disposeLocale = ctx.locale.register(SETTINGS_NS, SETTINGS_COPY);
+        if (typeof disposeLocale === 'function') cleanups.push(disposeLocale);
+      } catch (e) { /* already registered */ }
       // The host serves the settings namespace under the BARE profile entry id
       // (the entry-model loader reports "<kind>:<id>"), so prefer a served name
       // that ends with our id and fall back to the patch-declared one.
@@ -2410,7 +2664,10 @@ window.__ModuleLoader__.load({
         // Tile-row strings. Registered under the namespace the dock declares,
         // so props.t resolves; the package locale JSONs carry the same copy
         // under fully-qualified keys for the bundle-level store.
-        try { ctx.locale.register('dcp-tiles', TILE_COPY); } catch (e) { console.warn('[dcp] locale register threw: ' + (e && e.message)); }
+        try {
+          const disposeTiles = ctx.locale.register('dcp-tiles', TILE_COPY);
+          if (typeof disposeTiles === 'function') cleanups.push(disposeTiles);
+        } catch (e) { console.warn('[dcp] locale register threw: ' + (e && e.message)); }
 
         // Gated verification/debug handle: when localStorage 'dcp:ownerDebug'
         // is '1' before load, the four owner operations are reachable without
@@ -2428,6 +2685,56 @@ window.__ModuleLoader__.load({
               undoDepth: (sid) => undoDepth(sid || ownerSidOf()),
               noteDraft: (sid, d) => ownerNoteDraft(sid, d),
               settings: () => SETTINGS,
+              panelFace: () => panelFace,
+              openPanel: (tile, sid) => openPanel(tile, sid || ownerSidOf()),
+              closePanel: () => closePanel(),
+              panelOpen: () => panelOpenName,
+              svc: (name) => {
+                const shape = (v, depth) => {
+                  if (v === null) return 'null';
+                  if (typeof v === 'function') return 'fn(' + (v.length) + ')';
+                  if (depth <= 0) return typeof v;
+                  if (v instanceof Map) return 'Map[' + Array.from(v.keys()).map(k => String(k)).join(',') + ']';
+                  if (v instanceof Set) return 'Set[' + Array.from(v).map(k => String(k)).join(',') + ']';
+                  if (Array.isArray(v)) return 'Arr[' + v.map(x => shape(x, depth - 1)).join(',') + ']';
+                  if (typeof v === 'object') {
+                    const o = {};
+                    for (const k of Object.keys(v).slice(0, 40)) { try { o[k] = shape(v[k], depth - 1); } catch {} }
+                    return o;
+                  }
+                  return typeof v + ':' + String(v).slice(0, 40);
+                };
+                const s = probeService(name);
+                if (!s) return null;
+                const o = {};
+                for (const k of Object.keys(s)) {
+                  try { o[k] = typeof s[k] === 'function' ? 'fn(' + (s[k].length) + ')' : shape(s[k], 2); } catch {}
+                }
+                return o;
+              },
+              svcCall: (name, fnName, ...args) => {
+                let s = probeService(name);
+                const parts = String(fnName).split('.');
+                const last = parts.pop();
+                for (const p of parts) { if (!s || typeof s !== 'object') return 'no-path'; s = s[p]; }
+                if (!s || typeof s[last] !== 'function') return 'no-fn';
+                try { return shapeRet(s[last].apply(s, args)); } catch (e) { return 'threw:' + (e && e.message); }
+                function shapeRet(v) {
+                  if (v === null || v === undefined) return String(v);
+                  if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v).slice(0, 20)) { try { const x = v[k]; o[k] = typeof x === 'object' && x ? Object.keys(x).slice(0, 8) : String(x).slice(0, 40); } catch {} } return o; }
+                  return String(v).slice(0, 80);
+                }
+              },
+              probe: () => {
+                const r = {};
+                try { r.hasGet = typeof ctx.get; } catch (e) { r.hasGet = 'err:' + e.message; }
+                try { r.hasReflect = !!(ctx.reflect && typeof ctx.reflect.get === 'function'); } catch (e) { r.hasReflect = 'err:' + e.message; }
+                try { r.hasInject = typeof ctx.inject; } catch (e) { r.hasInject = 'err:' + e.message; }
+                try { r.tabs = !!probeService('sidebarRightTabs'); } catch (e) { r.tabs = 'err:' + e.message; }
+                try { r.open = !!probeService('sidebarRight'); } catch (e) { r.open = 'err:' + e.message; }
+                try { r.bs = !!probeService('betterSidebar'); } catch (e) { r.bs = 'err:' + e.message; }
+                return r;
+              },
             };
           }
         } catch {}
@@ -2477,8 +2784,36 @@ window.__ModuleLoader__.load({
           name: 'shell.overlay', id: 'dsh-clean-paste-viewer', order: 900,
         }, DcpViewer));
 
+        // Right-panel document faces: detect at runtime, never assume. Native
+        // sidebar-right first, then the better-sidebar plugin service, then the
+        // slide-over above as the last fallback (openPanel falls through on its
+        // own). Services may not be provided yet when apply() runs: ctx.inject
+        // defers the setup until they are (the functional form shipped tab
+        // providers use), and openPanel retries lazily on first open so a face
+        // that appears late still wins.
+        try {
+          if (!setupPanelFaces() && typeof ctx.inject === 'function') {
+            // Arm each optional service SEPARATELY: cordis fires inject only
+            // once every name in the list is present, so one combined list
+            // would never fire where betterSidebar is absent (the clean
+            // profile) even though the native seat appears a moment later.
+            try { ctx.inject(['sidebarRightTabs'], () => { setupPanelFaces(); }); } catch {}
+            try { ctx.inject(['betterSidebar'], () => { setupPanelFaces(); }); } catch {}
+          }
+          if (panelFace === 'overlay') {
+            // Seats can also register without notifying (boot race): bounded
+            // retry window so a late face still wins before first open.
+            let panelFaceTries = 0;
+            const panelFaceRetry = () => {
+              if (setupPanelFaces()) return;
+              if (++panelFaceTries < 20) setTimeout(panelFaceRetry, 250);
+            };
+            setTimeout(panelFaceRetry, 250);
+          }
+        } catch (e) { console.warn('[dcp] panel face detection threw: ' + (e && e.message)); panelFace = 'overlay'; }
+
         // Re-read settings if they change (volatile). Best-effort poll is avoided; we read once at boot.
-        return () => { for (const c of cleanups) { try { c(); } catch {} } };
+        return () => { for (const c of cleanups) { try { c(); } catch {} } for (const c of panelCleanups) { try { c(); } catch {} } };
       },
     };
   },

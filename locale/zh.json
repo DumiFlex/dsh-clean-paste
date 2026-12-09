@@ -32,5 +32,11 @@
   "dsh-clean-paste.tile.uploadFailed": "上传失败",
   "dsh-clean-paste.tile.retryUpload": "重试上传",
   "dsh-clean-paste.tile.dropTitle": "拖放文件以添加到消息",
-  "dsh-clean-paste.tile.dropBlocked": "此处不能拖放文件"
+  "dsh-clean-paste.tile.dropBlocked": "此处不能拖放文件",
+  "dsh-clean-paste.tile.panelTitle": "整洁粘贴",
+  "dsh-clean-paste.tile.panelReadonly": "只读预览",
+  "dsh-clean-paste.tile.panelAutosave": "编辑自动保存",
+  "dsh-clean-paste.tile.panelSaved": "已保存",
+  "dsh-clean-paste.tile.panelLoading": "加载中…",
+  "dsh-clean-paste.tile.panelError": "错误："
 }
