@@ -130,6 +130,20 @@ window.__ModuleLoader__.load({
       } catch { return null; }
     }
 
+    // HMR re-evaluates this module WITHOUT running the previous apply()'s
+    // teardown, so the old registrations (tab type, locale namespace) stay in
+    // the host registry and a fresh register throws "already registered",
+    // leaving the stale definition live. Keep the latest disposer on
+    // globalThis (it survives module re-evaluation) and dispose before
+    // registering again; a production load registers once and never hits this.
+    function reapplySafe(key, register, cleanups) {
+      const bag = (typeof globalThis !== 'undefined') ? (globalThis.__dcpReg || (globalThis.__dcpReg = {})) : null;
+      if (bag && typeof bag[key] === 'function') { try { bag[key](); } catch {} }
+      const dispose = register();
+      if (bag) bag[key] = typeof dispose === 'function' ? dispose : null;
+      if (typeof dispose === 'function') cleanups.push(dispose);
+    }
+
     // ---------------- CSS (scoped under .dcp-) ----------------
     const CSS = [
       '.dcp-dock{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:2px 8px 4px;max-width:100%;min-width:0;box-sizing:border-box}',
@@ -541,8 +555,7 @@ window.__ModuleLoader__.load({
           // definition.title(address) when creating the tab; a string title
           // throws "definition.title is not a function" and the open silently
           // falls back to the slide-over.
-          const disposeTabs = srTabs.register({ id: PANEL_TAB_ID, kind: PANEL_KIND, title: () => PANEL_TAB_ID, keepMounted: false });
-          if (typeof disposeTabs === 'function') panelCleanups.push(disposeTabs);
+          reapplySafe('panelTabs', () => srTabs.register({ id: PANEL_TAB_ID, kind: PANEL_KIND, title: () => PANEL_TAB_ID, keepMounted: false }), panelCleanups);
         } catch (e) { console.warn('[dcp] sidebarRightTabs.register threw: ' + (e && e.message)); }
         try {
           HOST_CTX.slots.inject('sidebar.right.pane.tab', () => HOST_CTX.slots.register({
@@ -560,8 +573,7 @@ window.__ModuleLoader__.load({
         betterPanel = bs;
         panelBetterOpen = (desc) => bs.openTab(desc);
         try {
-          const disposeTab = bs.registerTab({ id: PANEL_TAB_ID, title: PANEL_TAB_ID, component: DcpPanelBody, dedupeKey: () => PANEL_TAB_ID });
-          if (typeof disposeTab === 'function') panelCleanups.push(disposeTab);
+          reapplySafe('betterTab', () => bs.registerTab({ id: PANEL_TAB_ID, title: PANEL_TAB_ID, component: DcpPanelBody, dedupeKey: () => PANEL_TAB_ID }), panelCleanups);
         } catch (e) { console.warn('[dcp] betterSidebar.registerTab threw: ' + (e && e.message)); }
         return true;
       }
@@ -2674,8 +2686,7 @@ window.__ModuleLoader__.load({
         // so props.t resolves; the package locale JSONs carry the same copy
         // under fully-qualified keys for the bundle-level store.
         try {
-          const disposeTiles = ctx.locale.register('dcp-tiles', TILE_COPY);
-          if (typeof disposeTiles === 'function') cleanups.push(disposeTiles);
+          reapplySafe('localeTiles', () => ctx.locale.register('dcp-tiles', TILE_COPY), cleanups);
         } catch (e) { console.warn('[dcp] locale register threw: ' + (e && e.message)); }
 
         // Gated verification/debug handle: when localStorage 'dcp:ownerDebug'
