@@ -90,4 +90,158 @@ Verified in the shipped DSH build, not assumed:
 - `InputState.draft` is `readonly draft: string` → `useInput((s) => s.draft)` yields the plain draft text. `InputActions.setDraft(text: string)` exists (an overload also takes a structured `DraftInput`).
 - The composer projects `@…` occurrences into `ReferenceChipNode` decorators through its own lexicon (`lexicon: ReadonlyMap<'/' | '@', readonly string[]>`), i.e. the conversion happens when the draft is projected — so text inserted programmatically through `setDraft` converts **exactly once**, identical to typing. This confirms 1c.
 - `preventDefault()` alone is NOT enough on paste: the editor keeps its own paste handler and inserts the text anyway. `e.stopPropagation()` from the capture-phase `document` listener is required (the same pair dsh-file-upload uses).
-- `agent/pre-step` is a waterfall: `const decision = await next()` (no arguments), iterate `decision.messages`, and return `{ ...decision, messages }`. Returning unresolved Promises in `messages` corrupts the decision and fails the turn ("session.snapshotEvents is not a function").
+- `agent/pre-step` is a waterfall: `const decision = await next()` (no arguments), iterate `decision.messages`, and return `{ ...decision, messages }`. Returning unresolved Promises in `messages` corrupts the decision and fails the turn.
+
+## 1h — Session → workspace resolution (found in the field, 2026-12-09)
+
+Symptom in the live GUI: `POST /dsh-clean-paste/save` returned
+`500 {"ok":false,"error":"session.snapshotEvents is not a function"}` for every
+session id, so every long paste fell back to inline text.
+
+- `ctx.workingDirectory.get(x)` expects an **object** that carries
+  `.snapshotEvents` (an agent's `session`), not an id string. Passing a string
+  throws synchronously, so a `.catch` on the returned promise never helps.
+  Evidence: `@alpacachen\dsh-kanban\workflow\index.js:2771`
+  `const cwd = ctx.workingDirectory.get(exec.agent.session)`, then
+  `:2772` `ctx.workspaceRegistry.resolveByPath(cwd)`;
+  `@changfenhuang\dsh-genui\lib\index.js:11407-11408`
+  `ctx.reflect.get("workingDirectory")` + `await workingDirectory.ensure(agent, signal)`.
+- The live session is reachable by id: `ctx.sessions.get(sessionId)` returns an
+  object with `.snapshotEvents()`, `.header` and `.id`
+  (`dsh-better-sidebar\lib\index.js:6967,7251,8262,9343,9931`). No `inject`
+  entry is needed for it — better-sidebar uses `ctx.sessions` while its
+  `export const inject` lists only `['tools','skills']`-style entries, i.e. it
+  is a root-level service. `dsh-clean-paste` therefore declares
+  `inject = ['workingDirectory','webServer','sessions']` — see 1j: the Cordis
+  service proxy throws unless every `ctx.*` service is listed.
+- The session workspace root is `session.header.cwd`
+  (`@kenz1117\dsh-engram\lib\index.js:16810-16811` `function sessionCwdOf(exec)`
+  → `exec.agent?.session?.header?.cwd`, and `:20203 function sessionCwd(session)`).
+- `payload.agent.session` in a hook is the session OBJECT, not an id; the id is
+  `String(agent.session.id)` (engram `:17002,17668,18046`).
+
+Fix: `workspaceFor()` now tries `ctx.sessions.get(id)` (also with the `session-`
+prefix stripped, since the DOM attribute `data-conversation-session` carries
+`session-<uuid>`) → `session.header.cwd` → `workingDirectory.get(object)`, all
+inside `try/catch`, returning `''` when nothing resolves.
+
+## 1i — Session lifecycle events (no `session/deleted`)
+
+The installed build exposes `session/created`, `session/event` and
+`session/disposed` (the last passing the session object) — see
+`@changfenhuang\dsh-genui\lib\index.js:10639,10712,10716`,
+`@kenz1117\dsh-engram\lib\index.js:21416-21503`,
+`dsh-open-artifacts\lib\index.js:4542`. There is **no** `session/deleted`.
+Fallback for `cleanupOnSessionDelete`: listen on `session/disposed` and read
+`session.id`. Note the semantic gap — disposal is not provably the same moment
+as a session delete; the setting is off by default, so the risk stays opt-in.
+
+## 1j — Host services must be declared in `export const inject`
+
+Live evidence (`POST /dsh-clean-paste/probe` on the running host):
+`{"ok":false,"error":"cannot get property \"sessions\" without inject"}`.
+Cordis hands out `ctx.<service>` through a proxy that throws unless the plugin
+declares that service in its `inject` list — a `try/catch` around the read does
+**not** help, because the throw happens on property access inside the guarded
+expression and the fallback path (`workingDirectory.get`) then needs its own
+declaration too. `index.js` therefore declares all three:
+
+```js
+export const inject = ['workingDirectory', 'webServer', 'sessions'];
+```
+
+Consequence for `/save`: before the declaration the workspace resolved to `''`
+and every route answered `500 { ok:false, error:'no workspace' }`, so nothing
+was ever staged and the client silently fell back to an inline paste.
+
+## 1k — Re-installing a linked plugin does NOT re-import the host entry
+
+`plugin_manager remove_bundle` + `install_bundle` on a local directory links the
+same path, and Node's ESM cache is keyed by resolved URL — the host re-runs
+`apply()` on the **already-loaded module object**. Two symptoms proved it:
+
+1. `install_bundle` right after `remove_bundle` reported
+   `webserver: duplicate exact route "/dsh-clean-paste/config"` (the surviving
+   registrations of the old instance plus the new ones). `index.js` now wraps
+   `webServer.register` and tolerates only that message.
+2. `GET /dsh-clean-paste/config` answered **without** the `build: 3` marker that
+   the file on disk sends (`index.js:272`), while `index.js:83` already carried
+   `export const inject` — i.e. the serving code predated both edits.
+
+Marker rule used for diagnosis: `/config` returning `build: <n>` proves the
+running host holds the file whose handler sends that marker; a missing marker
+means a stale host copy. Host mtimes vs. process start also settled it
+(`index.js` 12:47 vs. DSH NEXT processes 10:20).
+
+**Rule: after any host-entry (`index.js`, `package.json` `dsh` block) change, a
+full DSH NEXT restart is required before testing.** Client-entry (`client.js`)
+changes are picked up by a page reload.
+
+## 1l — The settings card renders for real (verified live)
+
+Plugins → "View Clean paste" shows 5 toggles (`dcp-settings-toggle`) and five value
+fields carrying our ids — `#dcp-charThreshold` 1500, `#dcp-lineThreshold` 30,
+`#dcp-maxPasteBytes` 5242880, `#dcp-saveDir` .dsh/pastes, `#dcp-imageMode` native.
+So `plugins.bundle.config` keyed by the bundle's package name works, and the values
+come from the host-served namespace rather than from the client defaults.
+
+## 1m — No choice field exists in dsh-client-ui-primitives
+
+`app.asar/node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/index.js` (599 KB)
+exposes only `settingsNumberField` and `settingsTextField`; every value row in the
+card goes through `P.SettingsValueField` (`client.js:901-908`), which owns the
+overridden / invalid / reset affordances. `imageMode` therefore stays a text field
+with the hint "native, file-always, or file-for-non-vision" — the documented
+fallback for an enum, since a hand-rolled `<select>` would lose that styling and
+its validation. Scanning note: `process.noAsar = true` makes `app.asar` itself
+ENOTDIR; leave asar support on to readdir inside it.
+
+## 1n — Seat change: the rail lives in `conversation.input.attachments` (Task 1, 2026-12-09)
+
+The host renders the attachment seat INSIDE the composer card, above the draft
+editor: `ui-conversation/src/client/skeleton/InputBar.tsx:471-483` calls
+`renderSlot('conversation.input.attachments', {...})` unconditionally, with the
+owner props `{ attachments, canAcceptDrop, onAddFiles, onRemoveAttachment,
+uploads, onRetryFile, uploadFailureText, dropLimits? }` (contract:
+`contract/slots.ts` `ComposerAttachmentsOwnerProps`) plus locale `t`. The host's
+own row (`ui-attachment/client/ComposerAttachments.tsx`) registers at the
+DEFAULT priority, and a second registration at an occupied priority THROWS
+(`ui-slots/src/index.ts:1274-1303`: "register at a different priority to shadow
+it (lowest renders)"). Therefore the plugin registers at `priority: -1` — the
+lowest priority renders, the host's row is shadowed, and the draft attachments
+are rendered by the plugin's rail in the SAME row as the paste tiles.
+
+- `readFileDrag` is not part of the owner props: it arrives through the
+  registration's `inject` face, exactly like the host's own registration
+  (`inject: () => ({ readFileDrag })`), so the module declares `fileDrag` in
+  its client `inject` list and reads `ctx.fileDrag.read` per registration.
+- **Fallback gate (feature can never die on a host shape change):** the rail
+  component feature-detects the owner props at render (`Array.isArray(
+  props.attachments) && typeof props.onRemoveAttachment === 'function'`) and
+  publishes a module-level seat-liveness flag (`setSeatLive` +
+  `useSyncExternalStore`). `conversation.input.dock` (which renders in every
+  composer variant) stays registered but renders nothing while the flag is
+  true; the day the attachments seat's shape changes, the dock row takes the
+  rail back. Both components share the same tile/row markup.
+- Drop invitation: the mounted view owns the document-level drag listeners
+  (host `ui-attachment/client/drop-events.ts` behaviour copied: depth counter,
+  `dropEffect` copy/none, `application/x-dsh-file` token drag only over
+  `[data-composer-card]`, `webkitGetAsEntry().isDirectory` collection).
+  `FILE_DRAG_TOKEN_TYPE` is a documented constant copied from
+  `dsh-util-file-drag/src/index.ts:6`, not an invented API.
+
+Decisions where the plan/host were silent (documented fallbacks, no invented APIs):
+
+- **No lightbox for image tiles.** The host uses `ImageLightbox` from
+  `dsh-client-ui-primitives`, which is not on the documented plugin surface
+  (practices.md forbids importing other packages' internals). Image tiles keep
+  the thumbnail + refusal tooltip + retry/progress behaviour only.
+- **Drop mask without the host SVG illustration.** The host `DropOverlay`
+  fills a hand-drawn SVG with hardcoded hex, which the no-hardcoded-hex
+  constraint forbids; the mask keeps structure (fixed layer, card, title,
+  description) with theme-token colours only.
+- **`dropLimits` description is numbers-only** (`"N · SIZE"`): the locale `t`
+  has no interpolation parameters, so a localized sentence with arguments is
+  not expressible.
+- **Host CSS classes are never copied**; everything stays under `.dcp-` with
+  `--dsh-claude-*` / `--dsw-alias-*` tokens read at runtime with fallbacks.

@@ -1,4 +1,8 @@
 {
+  "meta": {
+    "title": "整洁粘贴",
+    "description": "把大段剪贴板粘贴转成工作区文件，而不是把全文展开进消息。粘贴内容超过字符数或行数阈值时，文本会暂存到保存目录（默认 .dsh/pastes），在输入框上方显示为紧凑卡片，并以 @ 引用加一条简短说明（行数、大小、前两行）的形式送进消息。Ctrl 或 Cmd 加 Shift+V 可绕过转换，直接粘贴纯文本。粘贴的图片会规范化为 PNG；卡片可在侧栏查看器中打开，用于重命名、编辑或把文件转回行内文本。移除卡片会删除对应的暂存文件。暂存文件会写入工作区的 .gitignore。"
+  },
   "dsh-clean-paste.card.paste": "粘贴",
   "dsh-clean-paste.card.secret": "粘贴 · 含密钥",
   "dsh-clean-paste.card.stagedTitle": "已暂存粘贴",
@@ -15,5 +19,18 @@
   "dsh-clean-paste.viewer.saved": "已保存",
   "dsh-clean-paste.viewer.loading": "加载中…",
   "dsh-clean-paste.viewer.secret": "可能含密钥",
-  "dsh-clean-paste.viewer.renameTitle": "重命名暂存文件"
+  "dsh-clean-paste.viewer.renameTitle": "重命名暂存文件",
+  "dsh-clean-paste.tile.remove": "移除",
+  "dsh-clean-paste.tile.convert": "转为行内文本",
+  "dsh-clean-paste.tile.open": "打开查看器",
+  "dsh-clean-paste.tile.undo": "撤销",
+  "dsh-clean-paste.tile.lines": "行",
+  "dsh-clean-paste.tile.scrollLeft": "向左滚动",
+  "dsh-clean-paste.tile.scrollRight": "向右滚动",
+  "dsh-clean-paste.tile.rail": "已暂存的文件",
+  "dsh-clean-paste.tile.uploading": "上传中…",
+  "dsh-clean-paste.tile.uploadFailed": "上传失败",
+  "dsh-clean-paste.tile.retryUpload": "重试上传",
+  "dsh-clean-paste.tile.dropTitle": "拖放文件以添加到消息",
+  "dsh-clean-paste.tile.dropBlocked": "此处不能拖放文件"
 }

@@ -1,4 +1,8 @@
 {
+  "meta": {
+    "title": "Clean paste",
+    "description": "Turns a large clipboard paste into a workspace file instead of expanding it into your message. Paste more than the character or line threshold and the text is staged under the save folder (default .dsh/pastes), shown as a compact card above the composer, and referenced with an @mention plus a short note (line count, size, first two lines). Ctrl or Cmd with Shift+V bypasses the conversion and pastes plain text inline. Pasted images are normalised to PNG; a card can be opened in a side viewer to rename, edit or convert the file back to inline text. Removing a card deletes its staged file. Staged files are gitignored in the workspace."
+  },
   "dsh-clean-paste.card.paste": "PASTE",
   "dsh-clean-paste.card.secret": "PASTE · secret",
   "dsh-clean-paste.card.stagedTitle": "Staged paste",
@@ -15,5 +19,18 @@
   "dsh-clean-paste.viewer.saved": "saved",
   "dsh-clean-paste.viewer.loading": "loading…",
   "dsh-clean-paste.viewer.secret": "may contain a secret",
-  "dsh-clean-paste.viewer.renameTitle": "Rename staged file"
+  "dsh-clean-paste.viewer.renameTitle": "Rename staged file",
+  "dsh-clean-paste.tile.remove": "Remove",
+  "dsh-clean-paste.tile.convert": "Convert to inline text",
+  "dsh-clean-paste.tile.open": "Open viewer",
+  "dsh-clean-paste.tile.undo": "Undo",
+  "dsh-clean-paste.tile.lines": "lines",
+  "dsh-clean-paste.tile.scrollLeft": "Scroll left",
+  "dsh-clean-paste.tile.scrollRight": "Scroll right",
+  "dsh-clean-paste.tile.rail": "Staged files",
+  "dsh-clean-paste.tile.uploading": "Uploading…",
+  "dsh-clean-paste.tile.uploadFailed": "Upload failed",
+  "dsh-clean-paste.tile.retryUpload": "Retry upload",
+  "dsh-clean-paste.tile.dropTitle": "Drop files to attach them to the message",
+  "dsh-clean-paste.tile.dropBlocked": "Files cannot be dropped here"
 }
