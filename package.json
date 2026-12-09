@@ -4,22 +4,32 @@
   "private": true,
   "type": "module",
   "description": "Turn large clipboard pastes into workspace files, shown as compact cards above the composer, referenced by mention instead of expanding the text into the prompt.",
+  "icon": "./icon.svg",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json"
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
     "client.js",
     "cordis.patch.yml",
-    "locale",
-    "docs",
+    "locale/*.json",
     "icon.svg",
+    "README.md",
     "NOTES.md"
   ],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "immediately": true, "inject": [] }
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-primitives",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
   }
 }

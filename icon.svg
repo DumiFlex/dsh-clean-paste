@@ -1,0 +1,17 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M11 7 H21 L27 13 V27 A2 2 0 0 1 25 29 H11 A2 2 0 0 1 9 27 V9 A2 2 0 0 1 11 7 Z" fill="url(#dcp-page)" />
+  <path d="M21 7 L27 13 H23 A2 2 0 0 1 21 11 Z" fill="url(#dcp-fold)" />
+  <path d="M13 17 H23" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="2" stroke-linecap="round" />
+  <path d="M13 21 H23" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="2" stroke-linecap="round" />
+  <path d="M13 25 H19" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="2" stroke-linecap="round" />
+  <defs>
+    <linearGradient id="dcp-page" x1="9" y1="7" x2="27" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6FB6FF" />
+      <stop offset="1" stop-color="#2F55E0" />
+    </linearGradient>
+    <linearGradient id="dcp-fold" x1="21" y1="7" x2="27" y2="13" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D6E7FF" />
+      <stop offset="1" stop-color="#9CC4FF" />
+    </linearGradient>
+  </defs>
+</svg>

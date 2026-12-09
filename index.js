@@ -17,35 +17,151 @@
 //     documented fallback. The workspace path is absolute (from `workingDirectory`).
 
 import fsnode from 'node:fs/promises';
-import z from '@deepseek-ai/schemastery';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
-export const Config = z.object({
-  enableTextToFile: z.boolean().default(true),
-  charThreshold: z.number().default(1500).min(0),
-  lineThreshold: z.number().default(30).min(0),
-  smartAutoNaming: z.boolean().default(true),
-  imageMode: z.union([z.const('native'), z.const('file-always'), z.const('file-for-non-vision')]).default('native'),
-  saveDir: z.string().default('.dsh/pastes'),
-  warnOnSecrets: z.boolean().default(true),
-  cleanupOnSessionDelete: z.boolean().default(false),
-  maxPasteBytes: z.number().default(5 * 1024 * 1024).min(0),
-  debug: z.boolean().default(false),
-});
+// schemastery resolution: this bundle is normally installed into a profile as a
+// symlink / local link, where its own require anchor does not necessarily carry
+// @deepseek-ai/schemastery. Anchor on the running harness bin (which always
+// ships it) first, then on this module. Never throw: an absent Config only keeps
+// the entry out of the host's settings list, the rest of the plugin keeps working.
+function loadSchemastery() {
+  const anchors = [];
+  const argv1 = typeof process !== 'undefined' && process.argv ? process.argv[1] : undefined;
+  if (typeof argv1 === 'string' && argv1 !== '') {
+    try { anchors.push(pathToFileURL(argv1).href); } catch { /* unusable argv[1]: skip */ }
+  }
+  try { anchors.push(import.meta.url); } catch { /* no module url: skip */ }
+  for (const anchor of anchors) {
+    try {
+      const mod = createRequire(anchor)('@deepseek-ai/schemastery');
+      if (mod) return mod.default || mod;
+    } catch { /* this anchor cannot resolve it: try the next */ }
+  }
+  return undefined;
+}
 
-export const inject = ['workingDirectory', 'webServer'];
+const Schema = loadSchemastery();
+
+// .volatile() exists only on the entry-model host's schemastery, and 0.1.7+
+// projects ONLY volatile fields into editable settings forms — an unmarked
+// Config leaves the namespace un served, which the Plugins page reports as
+// "The host does not serve these settings right now". Probe before building so
+// an older host degrades to a plain Config instead of throwing
+// "volatile is not a function" at load time and taking the plugin down.
+function supportsVolatile(S) {
+  if (!S) return false;
+  try { return typeof S.boolean().volatile === 'function'; } catch { return false; }
+}
+const VOLATILE = supportsVolatile(Schema);
+function field(spec) {
+  const built = spec();
+  return VOLATILE ? built.volatile() : built;
+}
+
+export const Config = Schema
+  ? Schema.object({
+      enableTextToFile: field(() => Schema.boolean().default(true)),
+      charThreshold: field(() => Schema.number().default(1500).min(0)),
+      lineThreshold: field(() => Schema.number().default(30).min(0)),
+      smartAutoNaming: field(() => Schema.boolean().default(true)),
+      imageMode: field(() => Schema.union([
+        Schema.const('native'), Schema.const('file-always'), Schema.const('file-for-non-vision'),
+      ]).default('native')),
+      saveDir: field(() => Schema.string().default('.dsh/pastes')),
+      warnOnSecrets: field(() => Schema.boolean().default(true)),
+      cleanupOnSessionDelete: field(() => Schema.boolean().default(false)),
+      maxPasteBytes: field(() => Schema.number().default(5 * 1024 * 1024).min(0)),
+      debug: field(() => Schema.boolean().default(false)),
+    })
+  : undefined;
+
+// Cordis hands out a service property only when the plugin declares it in
+// `inject`: reading ctx.sessions without it throws
+// `cannot get property "sessions" without inject` (seen live on
+// GET /dsh-clean-paste/probe). Every ctx.* service read below must be listed.
+export const inject = ['workingDirectory', 'webServer', 'sessions'];
 
 export function apply(ctx, config) {
   const workingDirectory = ctx.workingDirectory;
-  const webServer = ctx.webServer;
-  const settings = config ?? {};
+  // webServer.register THROWS on a duplicate exact route. Re-installing this
+  // bundle while the previous instance is still loaded (no DSH restart yet)
+  // re-runs apply() against the surviving registrations; failing the whole
+  // fiber then hides the plugin — and its Schema settings page — behind a
+  // "duplicate exact route" diagnostic. Tolerate that one error so the fiber
+  // still activates; anything else rethrows.
+  const rawWebServer = ctx.webServer;
+  const webServer = {
+    register: (spec) => {
+      try {
+        return rawWebServer.register(spec);
+      } catch (e) {
+        const msg = String((e && e.message) || e);
+        if (/duplicate\b[\s\S]*\broute\b/i.test(msg)) return undefined;
+        throw e;
+      }
+    },
+  };
+  // `.volatile()` fields are ACCESSORS, not values — configuration.md: "a field
+  // declared `.volatile()` updates in place and is read with
+  // `config.field.get()`". Reading them raw is why GET /config answered `{}` for
+  // every field and the client's thresholds became objects. Resolve per read so
+  // an edit in the Plugins page takes effect without a restart.
+  function setting(name, fallback) {
+    const f = config ? config[name] : undefined;
+    if (f && typeof f.get === 'function') {
+      try {
+        const v = f.get();
+        return v === undefined || v === null ? fallback : v;
+      } catch {
+        return fallback;
+      }
+    }
+    return f === undefined || f === null ? fallback : f;
+  }
+  // ---- path helpers (declared BEFORE first use: settings() -> normRelDir) ----
+  // An absolute path (Windows drive, UNC or POSIX root) is legal in saveDir: the
+  // workspace a paste belongs to is only known at save time, so it is resolved
+  // against that workspace there and refused when it falls outside.
+  function isAbsPath(s) {
+    return /^([A-Za-z]:[\\/]|\\\\|\/)/.test(String(s || ''));
+  }
+  function relToWorkspace(workspace, abs) {
+    const norm = (s) => String(s || '').replace(/\\/g, '/').replace(/\/+$/, '');
+    const w = norm(workspace);
+    const a = norm(abs);
+    if (!w || !a) return null;
+    if (a.toLowerCase() === w.toLowerCase()) return '';
+    if (!a.toLowerCase().startsWith(w.toLowerCase() + '/')) return null;
+    return a.slice(w.length + 1);
+  }
 
-  const saveDir = normRelDir(settings.saveDir ?? '.dsh/pastes');
-  const maxBytes = Math.max(0, Math.trunc(Number(settings.maxPasteBytes ?? 5 * 1024 * 1024)));
+  function settings() {
+    const num = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
+    return {
+      enableTextToFile: setting('enableTextToFile', true),
+      charThreshold: num(setting('charThreshold', 1500), 1500),
+      lineThreshold: num(setting('lineThreshold', 30), 30),
+      smartAutoNaming: setting('smartAutoNaming', true),
+      imageMode: setting('imageMode', 'native'),
+      saveDir: normRelDir(setting('saveDir', '.dsh/pastes')),
+      warnOnSecrets: setting('warnOnSecrets', true),
+      cleanupOnSessionDelete: setting('cleanupOnSessionDelete', false),
+      maxPasteBytes: Math.max(0, Math.trunc(num(setting('maxPasteBytes', 5 * 1024 * 1024), 5 * 1024 * 1024))),
+      debug: setting('debug', false),
+    };
+  }
+  const boot = settings();
+  const saveDir = boot.saveDir;
+  const maxBytes = boot.maxPasteBytes;
   const noteMarker = '[dsh-clean-paste:';
 
-  // ---- path helpers ----
+  // (isAbsPath and relToWorkspace are declared above, before settings():
+  //  the module runs settings() at load time, so hoisting is required.)
   function normRelDir(dir) {
-    let s = String(dir ?? '').replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
+    const raw = String(dir ?? '').trim();
+    if (isAbsPath(raw)) return raw.replace(/\\/g, '/').replace(/\/+$/, '');
+    let s = raw.replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '');
     s = s.split('/').filter((p) => p && p !== '.' && p !== '..').join('/');
     if (!s || s.startsWith('/') || s.includes('..')) s = '.dsh/pastes';
     return s;
@@ -60,16 +176,88 @@ export function apply(ctx, config) {
   // absolute path inside the session workspace; null if unsafe.
   function absPath(workspace, rel, name) {
     if (!workspace) return null;
-    const full = (workspace.replace(/[\\]+$/, '') + '/' + rel + '/' + name).replace(/\\/g, '/');
+    let r = String(rel || '');
+    if (isAbsPath(r)) {
+      const rest = relToWorkspace(workspace, r);
+      if (rest === null) return null; // outside the workspace
+      r = rest;
+    }
+    const root = String(workspace).replace(/[\\]+$/, '');
+    const full = (r ? root + '/' + r + '/' + name : root + '/' + name).replace(/\\/g, '/');
     if (full.includes('..') || name.includes('/') || name.startsWith('/')) return null;
     return full;
   }
 
+  // Resolve a session id to its workspace root.
+  // DSH keys live sessions by id (ctx.sessions.get(id), as dsh-better-sidebar
+  // uses them) and exposes the cwd as session.header.cwd (the shape
+  // dsh-engram reads via sessionCwdOf). ctx.workingDirectory.get expects an
+  // OBJECT that carries .snapshotEvents -- an agent's session -- not an id
+  // string; passing a string throws "session.snapshotEvents is not a function".
+  // Both routes are tried, in order, and the sync throw is caught.
+  function liveSession(sessionId) {
+    if (sessionId && typeof sessionId === 'object') return sessionId; // an agent.session / live session
+    const id = String(sessionId ?? '').trim();
+    if (!id) return null;
+    let svc = null;
+    try {
+      svc = ctx.sessions && typeof ctx.sessions.get === 'function' ? ctx.sessions : null;
+    } catch {
+      svc = null;
+    }
+    if (!svc) return null;
+    const variants = [id, id.replace(/^session-/, '')];
+    for (const v of variants) {
+      try {
+        const live = svc.get(v);
+        if (live && typeof live === 'object') return live;
+      } catch {
+        /* try the next variant */
+      }
+    }
+    return null;
+  }
+
+  // `workingDirectory.get(session)` reads the committed projection state and
+  // returns the service's default directory when the session has none. It needs
+  // an OBJECT carrying .snapshotEvents, never an id string.
+  function defaultDirectory() {
+    try {
+      const d = workingDirectory && workingDirectory.defaultDirectory;
+      return typeof d === 'string' ? d : '';
+    } catch {
+      return '';
+    }
+  }
+
   function workspaceFor(sessionId) {
-    const id = sessionId ?? '';
-    return Promise.resolve(workingDirectory.get(id))
-      .then((w) => (typeof w === 'string' ? w : ''))
-      .catch(() => '');
+    const live = liveSession(sessionId);
+    const cwd = live && live.header && typeof live.header.cwd === 'string' ? live.header.cwd : '';
+    if (cwd) return Promise.resolve(cwd);
+    if (live && typeof live === 'object') {
+      try {
+        const w = workingDirectory.get(live);
+        return Promise.resolve(w)
+          .then((v) => (typeof v === 'string' && v ? v : defaultDirectory()))
+          .catch(() => defaultDirectory());
+      } catch {
+        /* no projection for this id — fall through to the default */
+      }
+    }
+    return Promise.resolve(defaultDirectory());
+  }
+
+  // A paste can arrive for a session the host has not persisted yet (a composer
+  // that was only just opened), where neither the live session nor its
+  // projection carries a directory. Order: the session's committed cwd, the
+  // workspace the client reports for its composer, then the service default.
+  async function resolveWorkspace(body) {
+    const id = (body && (body.sessionId ?? body.session)) || '';
+    const fromSession = await workspaceFor(id);
+    if (fromSession) return fromSession;
+    const reported = body && typeof body.workspace === 'string' ? body.workspace : '';
+    if (reported && isAbsPath(reported) && await exists(reported)) return reported;
+    return defaultDirectory();
   }
 
   async function exists(abs) {
@@ -164,7 +352,38 @@ export function apply(ctx, config) {
     webServer.register({
       kind: 'exact',
       path: '/dsh-clean-paste/config',
-      handler: (_req, res) => send(res, 200, { saveDir, maxBytes, ...settings }),
+      // `build` is a live-generation marker: the running host caches the
+      // linked module, so a value that does not appear here means the file on
+      // disk is newer than the code answering requests.
+      handler: (_req, res) => send(res, 200, { build: 7, saveDir, maxBytes, ...settings() }),
+    })
+  );
+
+  // Diagnostics: which session→workspace strategies resolve for an id. Lets a
+  // failing /save be diagnosed with one request instead of a code guess.
+  disposers.push(
+    webServer.register({
+      kind: 'exact',
+      path: '/dsh-clean-paste/probe',
+      handler: async (req, res) => {
+        try {
+          const body = await readJson(req);
+          const session = body.sessionId ?? body.session ?? '';
+          const live = liveSession(session);
+          const ws = await resolveWorkspace({ sessionId: session });
+          send(res, 200, {
+            ok: true,
+            sessionsService: typeof ctx.sessions,
+            sessionsGet: ctx.sessions && typeof ctx.sessions.get === 'function' ? 'function' : typeof (ctx.sessions && ctx.sessions.get),
+            liveFound: !!live,
+            liveKeys: live && typeof live === 'object' ? Object.keys(live).slice(0, 24) : null,
+            headerCwd: live && live.header && typeof live.header === 'object' ? (live.header.cwd ?? null) : null,
+            workspace: ws || null,
+          });
+        } catch (e) {
+          send(res, 500, { ok: false, error: String((e && e.message) || e) });
+        }
+      },
     })
   );
 
@@ -180,10 +399,12 @@ export function apply(ctx, config) {
           const bytes = Buffer.byteLength(text);
           if (bytes === 0) return send(res, 400, { ok: false, error: 'empty text' });
           if (bytes > maxBytes) return send(res, 413, { ok: false, error: 'too-large', maxBytes });
-          const workspace = await workspaceFor(body.sessionId);
+          const workspace = await resolveWorkspace(body);
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const base = normBasename(body.name ?? 'paste-' + Date.now() + '.txt');
-          const filename = await resolveName(workspace, base);
+          // overwrite: the viewer editing an already staged file writes that same
+          // file, so no -2/-3 collision name is resolved on every keystroke.
+          const filename = body.overwrite === true ? base : await resolveName(workspace, base);
           const abs = absPath(workspace, saveDir, filename);
           if (!abs) return send(res, 400, { ok: false, error: 'unsafe path' });
           await fsnode.mkdir(abs.slice(0, abs.lastIndexOf('/')), { recursive: true });
@@ -218,7 +439,7 @@ export function apply(ctx, config) {
           const bytes = Buffer.from(data, 'base64');
           if (bytes.length === 0) return send(res, 400, { ok: false, error: 'empty image' });
           if (bytes.length > maxBytes) return send(res, 413, { ok: false, error: 'too-large', maxBytes });
-          const workspace = await workspaceFor(body.sessionId);
+          const workspace = await resolveWorkspace(body);
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const base = normBasename(body.name ?? 'img-' + Date.now() + '.png');
           const filename = await resolveName(workspace, base);
@@ -245,7 +466,10 @@ export function apply(ctx, config) {
           const url = new URL(req.url, 'http://localhost');
           const session = url.searchParams.get('session') ?? '';
           const name = url.searchParams.get('name') ?? '';
-          const workspace = await workspaceFor(session);
+          // `workspace` is reported by the client (the `workspaces` store); it is
+          // what makes staging work on the new-session composer, which has no
+          // session id to resolve a workspace from.
+          const workspace = await resolveWorkspace({ sessionId: session, workspace: url.searchParams.get('workspace') ?? '' });
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const fname = normBasename(name);
           const abs = absPath(workspace, saveDir, fname);
@@ -281,7 +505,7 @@ export function apply(ctx, config) {
           const body = await readJson(req);
           const session = body.session ?? body.sessionId ?? '';
           const name = body.name ?? '';
-          const workspace = await workspaceFor(session);
+          const workspace = await resolveWorkspace({ sessionId: session });
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const abs = absPath(workspace, saveDir, normBasename(name));
           if (!abs) return send(res, 400, { ok: false, error: 'unsafe path' });
@@ -305,7 +529,7 @@ export function apply(ctx, config) {
           const session = body.session ?? body.sessionId ?? '';
           const oldBase = normBasename(body.name ?? '');
           const newBase = normBasename(body.newName ?? '');
-          const workspace = await workspaceFor(session);
+          const workspace = await resolveWorkspace({ sessionId: session });
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           if (!oldBase || !newBase || oldBase === newBase) return send(res, 400, { ok: false, error: 'same or empty name' });
           const oldAbs = absPath(workspace, saveDir, oldBase);
@@ -378,12 +602,15 @@ export function apply(ctx, config) {
     const decision = await next();
     if (!decision || !Array.isArray(decision.messages)) return decision;
     try {
-      const session = payload?.agent?.sessionId ?? payload?.agent?.id ?? '';
-      let workspace = '';
-      try {
-        const w = await workingDirectory.get(session);
-        if (typeof w === 'string') workspace = w;
-      } catch {}
+      // payload.agent.session is the live session OBJECT (it carries
+      // .snapshotEvents / .header.cwd); fall back to whatever id-shaped value
+      // the payload exposes. workspaceFor accepts either.
+      const agentSession = payload?.agent?.session;
+      const session =
+        typeof agentSession === 'object' && agentSession !== null
+          ? agentSession
+          : (payload?.agent?.sessionId ?? payload?.agent?.id ?? '');
+      const workspace = await resolveWorkspace({ sessionId: session });
       const messages = await Promise.all(decision.messages.map((msg) => noteMessageText(msg, workspace)));
       return { ...decision, messages };
     } catch {
@@ -391,25 +618,31 @@ export function apply(ctx, config) {
     }
   });
 
-  // cleanup: remove a session's staged files when its session is deleted (if enabled).
-  if (settings.cleanupOnSessionDelete) {
-    ctx.on('session/deleted', (payload) => {
-      const id = payload?.session?.id ?? payload?.sessionId ?? '';
+  // cleanup: remove a session's staged files when its session goes away (if enabled).
+  // DSH exposes session/created, session/event and session/disposed — there is
+  // no `session/deleted` event (checked against the installed plugins).
+  // `session/disposed` passes the session object itself; see NOTES.md.
+  // Registered unconditionally and read per event, so flipping the switch in the
+  // Plugins page takes effect without a restart.
+  ctx.on('session/disposed', (session) => {
+      if (!setting('cleanupOnSessionDelete', false)) return;
+      const id =
+        typeof session === 'object' && session !== null
+          ? (session.id ?? '')
+          : String(session ?? '');
       if (!id) return;
-      Promise.resolve(workingDirectory.get(id))
-        .then((w) => (typeof w === 'string' ? w : ''))
-        .catch(() => '')
+      resolveWorkspace({ sessionId: id })
         .then((workspace) => {
           if (!workspace) return;
           const abs = workspace.replace(/[\\]+$/, '') + '/' + saveDir;
           return fsnode.rm(abs, { recursive: true, force: true });
         })
         .catch(() => {});
-    });
-  }
+  });
 
   return () => {
     disposers.forEach((d) => {
+      if (typeof d !== 'function') return; // tolerated duplicate route
       try {
         d();
       } catch {
