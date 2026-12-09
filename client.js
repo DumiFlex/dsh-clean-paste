@@ -1538,6 +1538,19 @@ window.__ModuleLoader__.load({
       }, [file]);
 
       const close = useCallback(() => setStore({ viewer: null }), []);
+      // Escape must close the viewer even when focus sits outside the overlay
+      // (e.g. still on the tile that opened it): the overlay's own onKeyDown
+      // never fires in that case, so listen on the document while open.
+      useEffect(() => {
+        if (!viewer) return undefined;
+        const onKey = (e) => {
+          if (e.key !== 'Escape') return;
+          e.stopPropagation(); e.preventDefault();
+          setStore({ viewer: null });
+        };
+        document.addEventListener('keydown', onKey, true);
+        return () => document.removeEventListener('keydown', onKey, true);
+      }, [viewer]);
       const remove = useCallback(async () => {
         // Owner operation: tile + mention + file together; the owner closes
         // this viewer through closeViewerFor.

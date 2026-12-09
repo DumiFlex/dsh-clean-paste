@@ -245,3 +245,43 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
   not expressible.
 - **Host CSS classes are never copied**; everything stays under `.dcp-` with
   `--dsh-claude-*` / `--dsw-alias-*` tokens read at runtime with fallbacks.
+
+## Visual pass (2026-12-09, after the single-owner rail commit)
+
+- **Viewer Escape-to-close fix.** The overlay's `onKeyDown` Escape handler never
+  fired because focus stays on the tile that opened the viewer; added a
+  document-level capture `keydown` effect while the viewer is open
+  (`client.js`, viewer component) that closes on Escape and stops propagation.
+  Verified: viewer open → Escape → overlay gone (`closedByEsc: true`).
+- **Rail placement = inside the composer card** at the `conversation.input.attachments`
+  seat, sharing one row with the host's own attachment tiles. Measured parity:
+  owner tile 78×78, radius 10px, gap 8px — identical to host tiles; long names
+  ellipsize (`scrollWidth 125 > clientWidth 60`, `text-overflow: ellipsis`) and
+  never push siblings. The composer **card box does grow** when tiles appear
+  (empty `[143.5,815,688,94]` → ten tiles `[143.5,535,688,374]`), but the host's
+  own attachment alone grows it the same way (`[143.5,757,688,152]`): growth is
+  DSH's native seat behaviour, not a rail defect. The rail never overlaps the
+  textarea, send button or toolbar (gaps ≥ 2px measured); a portal tray above
+  the card was rejected because no such slot exists in the bundle and diverging
+  from host placement would break the same-row parity requirement.
+- **Hover tools probe caveat.** `getComputedStyle(...).opacity` read right after
+  a synthetic mouse move sometimes returns `0` although the screenshots show the
+  pencil/× visible and in-bounds; trust the screenshots (`docs/screenshots/
+  claude-*-hover.png`), not that single probe.
+- **Theme coverage limits.** The `dsh-claude-style` skin plugin is included via
+  the profile's `ui-skin-claude-style` seat; `body[data-dsh-claude-style]` is
+  only its build-id marker, and removing it at runtime half-disables the skin
+  (skin CSS stops applying while its DOM stays → composer seat collapses,
+  `scrollBody clientHeight 0`, card clipped out of view). There is no GUI on/off
+  toggle (Settings → Claude Style → Appearance has none; Built-in plugins does
+  not list it), so **DSH default-skin light/dark screenshots are unreachable
+  without editing `cordis.patch.yml` and restarting the host** — out of scope.
+  Shipped set: `docs/screenshots/claude-{settings,empty,one,many,hover,scroll,
+  viewer}.png` (skin light) and `claude-dark-*.png` (skin dark appearance).
+- **Skin-dark attachment chips are light-surfaced for host AND owner tiles
+  alike** (white chip on dark card): the skin does not restyle attachment chips;
+  the rail matches the host chip exactly, so this is upstream behaviour, not a
+  rail regression.
+- **Scroll behaviour.** Rail overflows with 10+ tiles (`scrollWidth 856 >
+  clientWidth 646`); edge arrows appear conditionally and the right arrow
+  scrolls (`scrollLeft 0 → 3` after click); no clipping of the composer.
