@@ -431,11 +431,25 @@ window.__ModuleLoader__.load({
       const v = _store.viewer;
       if (v && v.file && v.file.name === name) setStore({ viewer: null });
     }
+    // Undo entries are transient: each expires UNDO_TTL_MS after its push so an
+    // orphan ↺ strip (dock mounted with zero tiles) never outlives the mistake
+    // it undoes. The timer is cleared when undo pops the entry itself.
+    const UNDO_TTL_MS = 30000;
     function pushUndo(sid, entry) {
       const k = normSid(sid);
       const st = owner.undoStacks.get(k) || [];
       st.push(entry);
       owner.undoStacks.set(k, st);
+      entry.undoTimer = setTimeout(() => {
+        const cur = owner.undoStacks.get(k);
+        if (!cur) return;
+        const i = cur.indexOf(entry);
+        if (i === -1) return; // popped by undo already
+        cur.splice(i, 1);
+        if (!cur.length) owner.undoStacks.delete(k);
+        cardsVersion++;
+        for (const f of cardsSubs) f();
+      }, UNDO_TTL_MS);
     }
     function undoDepth(sid) { const st = owner.undoStacks.get(normSid(sid)); return st ? st.length : 0; }
 
@@ -526,6 +540,7 @@ window.__ModuleLoader__.load({
       owner.busy++;
       try {
         const entry = st.pop();
+        if (entry && entry.undoTimer) clearTimeout(entry.undoTimer);
         if (!st.length) owner.undoStacks.delete(k);
         const items = entry.type === 'clear' && Array.isArray(entry.items) ? entry.items : [entry];
         const cards = loadCards(sid);
