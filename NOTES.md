@@ -321,6 +321,46 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
   draft with repeated inline copies; a native Ctrl+V paste is clean (draft = a
   single mention). Test-harness artifact, not a product defect; audit
   screenshots use native paste.
+- **Orphan undo strip after the last tile removed — fixed in `client.js`.**
+  Measured: after removing the only paste tile the dock stayed mounted
+  (`height 26px`, lone ↺ button, zero tiles) for the life of the session,
+  because undo entries never expired. Fix: `pushUndo` arms a 30s timer that
+  drops the entry and bumps the cards store; `ownerUndo` clears the timer when
+  it pops the entry itself. Verified live: ↺ present inside the window and
+  restoring the tile, dock unmounted (`tiles 0, dock false`) after expiry.
+- **Fuse-strip recompute unresponsive after a live theme switch — recorded,
+  unresolved (suspected host seat/renderer lifecycle).** With a bordered test
+  surface forced, the dock fused on observer triggers on a fresh page, but
+  after switching appearance dark→light (or light→dark) in the same session
+  the same attribute triggers no longer recompute (`data-dcp-fused` stayed
+  null over 2s of polls and repeated triggers, both documentElement and body
+  mutations). The probe walk itself still finds the bordered ancestor, so the
+  observer or the seat's React update path is what dies, not the probe. The
+  base skin draws no bordered ancestor at all (0px across the whole chain),
+  so it degrades to flush placement and the gate shots are unaffected;
+  mount-time probe verified in light (`task9-fused-active-light.png`).
+- **Supersedes the "fuse recompute dies after theme switch" bullet above:
+  root cause was the test harness, not the host.** Forcing a bordered surface
+  with a stylesheet rule tied on specificity (`[data-input-scroll]`, 0-1-0)
+  with the host's `.QV5bUW_scroll` class rule makes the computed border
+  read flip 0px/1px between ticks because the host re-inserts its styles
+  into a ~164-`<style>` head; the synchronous in-callback probe then saw
+  stale/zeroed values. Fix `63d55b7` defers every recompute to
+  `requestAnimationFrame` (burst-collapsed) so the probe reads settled
+  style. Verified on the clean profile with deterministic forcing (inline
+  border on the scroll node): fuse on, guard off, both appearances, round
+  trips cleanly; gate shots `task9-clean-{base,fused}-{light,dark}.png`.
+  A stylesheet forcing rule must outrank the host (e.g. `html`-prefixed) and
+  be removed entirely to guard — clearing only the inline style leaves it
+  applied.
+- **Task 9 gate provenance (per lead correction).** Gate geometry and shots
+  were produced on the clean profile (`127.0.0.1:3080`, zero extra plugins);
+  the earlier user-profile pass (`19997`, better-sidebar etc. loaded) stands
+  as a stricter stress test. Regression delta on the user profile after the
+  final commits: none — one synthetic tile measured 78×78, rail×input/send/
+  scroll intersections 0 px², document scrollWidth == clientWidth, dock
+  unmounted after undo expiry, light appearance. Console noise on both
+  profiles is host-only (below).
 - **Pre-existing host console noise, unrelated to the plugin:**
   `[deepseek-account] account read failed {field: profile}` and the
   notification-read failure appear on every load.
