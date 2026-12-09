@@ -1682,6 +1682,12 @@ window.__ModuleLoader__.load({
     }
 
     function restoreComposerCaret(composerEl, offset) {
+      // The host re-renders the draft asynchronously, so a single rAF can walk a
+      // stale DOM: the inserted text is not there yet, the walk finds no target
+      // and the caret is left wherever the last click left it (measured: a
+      // convert on the last tile ended unfocused with the caret at composer
+      // start). Walk again on following frames until the target exists.
+      let tries = 0;
       const place = () => {
         try {
           const walker = document.createTreeWalker(composerEl, NodeFilter.SHOW_TEXT);
@@ -1692,7 +1698,10 @@ window.__ModuleLoader__.load({
             if (seen + len >= offset) { target = node; targetOffset = offset - seen; break; }
             seen += len;
           }
-          if (!target) return;
+          if (!target) {
+            if (++tries < 30 && typeof window.requestAnimationFrame === 'function') { window.requestAnimationFrame(place); }
+            return;
+          }
           const selection = window.getSelection();
           if (!selection) return;
           const range = document.createRange();
