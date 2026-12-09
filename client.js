@@ -1917,6 +1917,15 @@ window.__ModuleLoader__.load({
       const tileKind = params.tileKind || TILE_KINDS.paste;
       const readOnly = tileKind !== TILE_KINDS.paste;
       const t = props.t || ((k) => k);
+      // Live theme: the panel body inlines tokens like every other surface, so
+      // an appearance flip while the tab is open must re-render it (watchTheme),
+      // otherwise it keeps the stale appearance's ink until remount.
+      const [theme, setTheme] = useState(() => themeTokens());
+      useEffect(() => {
+        let tObs = null;
+        try { tObs = watchTheme(() => setTheme(themeTokens())); } catch {}
+        return () => { if (tObs) { try { tObs.disconnect(); } catch {} } };
+      }, []);
       const [text, setText] = useState('');
       // See DcpViewer: the debounced save must read the LATEST text, not the
       // one captured by the render that scheduled the timeout.
@@ -1982,7 +1991,7 @@ window.__ModuleLoader__.load({
       const lines = text ? lineCount(text) : 0;
       const gutter = [];
       for (let i = 1; i <= Math.min(lines, 5000); i++) gutter.push(i);
-      return h('div', { className: 'dcp-panel-root dcp-cos', style: themeStyle(themeTokens()) },
+      return h('div', { className: 'dcp-panel-root dcp-cos', style: themeStyle(theme) },
         h('div', { className: 'dcp-v-head' },
           h('span', { className: 'dcp-fname' }, name),
           h('span', { className: 'dcp-v-stats' }, lines + ' ' + t('lines')),
