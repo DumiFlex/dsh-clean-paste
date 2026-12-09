@@ -364,3 +364,26 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
 - **Pre-existing host console noise, unrelated to the plugin:**
   `[deepseek-account] account read failed {field: profile}` and the
   notification-read failure appear on every load.
+
+## 1p — Image routing (Task 3, 2026-12-09)
+
+- **`file-for-non-vision` cannot detect vision capability — limitation
+  recorded, fallback staged.** DSH documents no API (slot props, services or
+  client hooks) that reports whether the session's model sees images; the
+  previous best-effort probe (`[data-model-id]` / `[data-model-name]` DOM
+  attributes matched against a name regex) was invented, matched nothing on
+  the installed build, and would misfire on any model whose id happens to
+  contain `vl`/`omni`. Removed. `file-for-non-vision` now stages exactly like
+  `file-always` (normalise to PNG, `img-<timestamp>.png` into `saveDir`, dcp
+  tile); the settings hint in `locale` en+zh says so.
+- **`native` hands the file to DSH's own pipeline.** A pasted image in native
+  mode is not staged and renders no dcp tile: the paste guard calls the seat
+  owner prop `onAddFiles(files, dirs)` — the documented entry of the
+  `conversation.input.attachments` registration — published by the mounted
+  rail (`owner.addFiles`, keyed by session id, `'` fallback for the hero
+  composer) so the host renders its native tile/preview and lightbox. This
+  also fixes a mixed-paste loss: an over-threshold text plus an image in
+  native mode used to `preventDefault()` and drop the image item on the floor.
+- **Drop path unchanged.** The document-level drop listener already routes
+  every drop (images included) through `onAddFiles` in all three modes, which
+  is the host pipeline; Task 3 only aligned paste with it.
