@@ -59,7 +59,7 @@ to unfused placement when the probe finds nothing.
 
 `fs` is not `@Remote`, so the client reaches the filesystem through host
 `webServer` routes registered by `index.js`: `save`, `save-image`, `read`,
-`rename`, `delete`, `config`, `locale`. Workspace resolution order: session
+`rename`, `delete`, `config`, `probe`. Workspace resolution order: session
 committed cwd → workspace reported by the client (absolute, existing) → service
 default. Staged files always travel to the model as a path reference
 (`@<saveDir>/<name>` plus a lines/size/first-lines note appended by the
@@ -67,8 +67,9 @@ default. Staged files always travel to the model as a path reference
 
 ## Locale
 
-`client.js` embeds the dictionaries (`TILE_COPY`, `SETTINGS_COPY`) and registers
-them under the `dcp-tiles` namespace; `locale/*.json` are the shipped source of
-those dictionaries (flat short keys) and are served by the `locale` route for
-runtime language switching. Both files must keep the same key set — a CI-style
-check is part of the verification checklist.
+`client.js` embeds the dictionaries (`TILE_COPY`, `SETTINGS_COPY`, flat short
+keys, `en` + `zh`) and registers them with the client locale service; the
+browser bundle cannot fetch package JSON at boot, so the embedded objects are
+the runtime source. `locale/en.json` and `locale/zh.json` are GENERATED
+MIRRORS of those dictionaries — run `node sync-locale.mjs` after editing the
+dictionaries; the script also fails on key clashes between the two copies.

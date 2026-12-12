@@ -36,7 +36,7 @@ Last full pass: 2026-12-09 (round 2).
 | Works with `dsh-claude-style` absent | clean profile gates (3080) | PASS |
 | Works with no workspace set | client reports its workspace; host falls back to session cwd → default | PASS |
 | Works over plain `http://` LAN | routes are origin-relative `webServer` registrations; verified on 19997/3080 | PASS |
-| Locale key parity (`locale/en.json` ≡ `locale/zh.json` ≡ embedded dictionaries) | key-set diff script (NOTES §1r) | PENDING |
+| Locale key parity (`locale/en.json` ≡ `locale/zh.json` ≡ embedded dictionaries) | `node sync-locale.mjs` regenerates both files from the embedded `TILE_COPY`/`SETTINGS_COPY` (59 keys each, clash check built in) | PASS |
 
 ## How to re-run the live probes
 
