@@ -3,7 +3,8 @@
 Evidence key: `docs/screenshots/*` are gate captures on the clean profile
 (`127.0.0.1:3080`) unless the name says `19997` (user profile); live probes were
 run against both profiles with Playwright and are cited by measurement.
-Last full pass: 2026-12-09 (round 2).
+Last full pass: 2026-12-12 (round 3; oversize notice verified live on the
+desktop profile after the per-request config fix, build 8).
 
 ## The ten reported bugs
 
@@ -36,7 +37,9 @@ Last full pass: 2026-12-09 (round 2).
 | Works with `dsh-claude-style` absent | clean profile gates (3080) | PASS |
 | Works with no workspace set | client reports its workspace; host falls back to session cwd → default | PASS |
 | Works over plain `http://` LAN | routes are origin-relative `webServer` registrations; verified on 19997/3080 | PASS |
-| Locale key parity (`locale/en.json` ≡ `locale/zh.json` ≡ embedded dictionaries) | `node sync-locale.mjs` regenerates both files from the embedded `TILE_COPY`/`SETTINGS_COPY` (59 keys each, clash check built in) | PASS |
+| Locale key parity (`locale/en.json` ≡ `locale/zh.json` ≡ embedded dictionaries) | `node sync-locale.mjs` regenerates both files from the embedded `TILE_COPY`/`SETTINGS_COPY` (61 keys each, clash check built in) | PASS |
+| Paste over `maxPasteBytes` falls back inline WITH a one-line notice | live 2026-12-12 (build 8): setting at 100, 2670-char paste → text inline in the draft, `.dcp-notice` "Paste over the size limit — kept inline.", 0 tiles; setting restored to 5242880 (`dcp-notice.png`) | PASS |
+| Settings changes reach the routes live (no restart needed for config) | live: `maxPasteBytes` 100 → 5242880 saved on the Plugins page and read by `/save` + `/config` without an app restart (`be3925d`) | PASS |
 
 ## How to re-run the live probes
 
