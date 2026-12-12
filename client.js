@@ -430,6 +430,7 @@ window.__ModuleLoader__.load({
         panelTitle: 'Clean paste', panelReadonly: 'read-only preview', panelAutosave: 'autosave on edit',
         panelSaved: 'saved', panelLoading: 'loading…', panelError: 'error: ',
         tooLarge: 'Paste over the size limit — kept inline.', stageFailed: 'Could not stage the paste — kept inline.',
+        panelHostManaged: "Managed by DSH's attachment store — open it from the message.",
       },
       zh: {
         remove: '移除', convert: '转为行内文本', open: '打开查看器',
@@ -440,6 +441,7 @@ window.__ModuleLoader__.load({
         panelTitle: '整洁粘贴', panelReadonly: '只读预览', panelAutosave: '编辑自动保存',
         panelSaved: '已保存', panelLoading: '加载中…', panelError: '错误：',
         tooLarge: '粘贴超出大小限制——已保持内联。', stageFailed: '无法暂存该粘贴——已保持内联。',
+        panelHostManaged: '由 DSH 附件库管理——请在消息中打开。',
       },
     };
 
@@ -513,7 +515,7 @@ window.__ModuleLoader__.load({
       // Paste tiles carry their text in memory: seed the panel editor from it
       // so opening never depends on the host /read round-trip (the staged
       // file stays the source of truth for saves and converts).
-      return { path: tile.rel, name: tile.name, tileKind: tile.kind || tileKindOf(tile), sessionId: String(sid || ''), text: typeof tile.text === 'string' ? tile.text : '' };
+      return { path: tile.rel, name: tile.name, bytes: tile.bytes || 0, tileKind: tile.kind || tileKindOf(tile), sessionId: String(sid || ''), text: typeof tile.text === 'string' ? tile.text : '' };
     }
     // openPanel(tile, sid): document tiles open in the right panel on the
     // active face; image tiles keep today's viewer/preview; documents fall
@@ -1447,7 +1449,7 @@ window.__ModuleLoader__.load({
     // badge/name/meta lines with the host's upload states (uploading /
     // failed + retry). Every control routes through the seat's owner props;
     // the tile never touches the host draft or the attachment service itself.
-    function DcpHostAttachmentTile({ attachment, uploads, onRemoveAttachment, onRetryFile, uploadFailureText, t }) {
+    function DcpHostAttachmentTile({ attachment, uploads, onRemoveAttachment, onRetryFile, uploadFailureText, onOpenHostFile, t }) {
       const tl = (key) => (typeof t === 'function' ? t(key) : (TILE_COPY.en[key] || key));
       const upload = uploads ? uploads[attachment.id] : undefined;
       const status = upload ? upload.status : 'ready';
@@ -1485,7 +1487,7 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'dcp-tile-imgbtn' + (failed ? ' dcp-tile-imgbtn-fail' : '') + (refused ? ' dcp-tile-imgbtn-refused' : ''),
             'aria-label': refused || (retryable ? tl('retryUpload') : undefined),
-            onClick: retryable ? () => onRetryFile(attachment.id) : undefined,
+            onClick: retryable ? () => onRetryFile(attachment.id) : (typeof onOpenHostFile === 'function' ? () => onOpenHostFile(attachment) : undefined),
           },
             attachment.previewUrl ? h('img', { src: attachment.previewUrl, alt: name || 'image', draggable: false }) : null,
             failed && refused === undefined ? h('span', { className: 'dcp-tile-failglyph', 'aria-hidden': true }, '!') : null,
@@ -1504,7 +1506,7 @@ window.__ModuleLoader__.load({
         'data-kind': 'file',
         title: name || undefined,
         'aria-label': name || undefined,
-        onClick: failed ? () => onRetryFile(attachment.id) : undefined,
+        onClick: failed ? () => onRetryFile(attachment.id) : (typeof onOpenHostFile === 'function' ? () => onOpenHostFile(attachment) : undefined),
         onKeyDown: failed ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRetryFile(attachment.id); } } : undefined,
       },
         h('span', { className: 'dcp-tile-badge' }, fileBadge(name)),
@@ -1692,6 +1694,21 @@ window.__ModuleLoader__.load({
         const el = railRef.current;
         if (el) el.scrollBy({ left: dir * Math.max(120, Math.round(el.clientWidth * 0.8)), behavior: 'smooth' });
       };
+      // Host-uploaded attachments: files open read-only in the panel (their
+      // bytes live in DSH's attachment store, so no editor), images open the
+      // in-place preview from the host's own thumbnail URL. Plain function,
+      // not useCallback: it is declared after the early returns above, so a
+      // hook here would violate the rules of hooks.
+      const onOpenHostFile = (a) => {
+        const isImg = !!(a && a.kind !== 'file');
+        openPanel({
+          name: (a && a.file && a.file.name) || 'attachment',
+          rel: '', bytes: (a && a.file && a.file.size) || 0,
+          mime: isImg ? ((a.file && a.file.type) || 'image/png') : 'application/octet-stream',
+          kind: isImg ? TILE_KINDS.image : TILE_KINDS.file,
+          previewUrl: a && a.previewUrl,
+        }, sessionId);
+      };
       return h('div', {
         ref: nodeRef, className: 'dcp-dock dcp-dock-attachments',
         style: fuse ? Object.assign(themeStyle(theme), fuseVars(fuse)) : themeStyle(theme),
@@ -1705,6 +1722,7 @@ window.__ModuleLoader__.load({
               onRemoveAttachment: props.onRemoveAttachment,
               onRetryFile: typeof props.onRetryFile === 'function' ? props.onRetryFile : () => {},
               uploadFailureText: typeof props.uploadFailureText === 'function' ? props.uploadFailureText : () => '',
+              onOpenHostFile,
               t: props.t,
             })),
             tiles.map((c) => h(DcpTile, { key: c.name, tile: c, t: props.t, onOpen: onOpen, onRemove: onRemove, onConvert: onConvert }))),
@@ -1822,6 +1840,9 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (!file || readOnly) return;
+        // Host attachments carry their own preview URL; there is no staged
+        // file to read back for them.
+        if (file.previewUrl) { setImgUrl(file.previewUrl); setLoading(false); return; }
         let alive = true;
         setLoading(true); setErr(null);
         (async () => {
@@ -1959,6 +1980,10 @@ window.__ModuleLoader__.load({
       const sid = params.sessionId || '';
       const tileKind = params.tileKind || TILE_KINDS.paste;
       const readOnly = tileKind !== TILE_KINDS.paste;
+      // Host-uploaded attachments live in DSH's attachment store, not in our
+      // saveDir: there is nothing to read back or save, so the panel shows a
+      // static notice instead of an editor.
+      const hostManaged = !params.path && tileKind !== TILE_KINDS.paste;
       const t = props.t || ((k) => k);
       // Live theme: the panel body inlines tokens like every other surface, so
       // an appearance flip while the tab is open must re-render it (watchTheme),
@@ -1986,6 +2011,7 @@ window.__ModuleLoader__.load({
         // missing seed falls back to the staged file via the host /read route.
         // Read-only file previews load through the same path.
         const seeded = typeof params.text === 'string' ? params.text : '';
+        if (hostManaged) { setLoading(false); setText(''); return undefined; }
         if (seeded) {
           textRef.current = seeded; setText(seeded); setLoading(false);
           return undefined;
@@ -2037,17 +2063,19 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dcp-panel-root dcp-cos', style: themeStyle(theme) },
         h('div', { className: 'dcp-v-head' },
           h('span', { className: 'dcp-fname' }, name),
-          h('span', { className: 'dcp-v-stats' }, lines + ' ' + t('lines')),
+          h('span', { className: 'dcp-v-stats' }, hostManaged ? fmtBytes(params.bytes || 0) : lines + ' ' + t('lines')),
         ),
         h('div', { className: 'dcp-v-body' },
-          h('div', { className: 'dcp-v-editor-wrap' },
-            h('div', { ref: gutterRef, className: 'dcp-v-linenums', 'aria-hidden': 'true' }, gutter.map((n) => h('div', { key: n }, String(n)))),
-            h('textarea', {
-              className: 'dcp-v-editor', value: text, readOnly: readOnly,
-              'aria-label': readOnly ? t('panelReadonly') : name,
-              onChange: onChange, onScroll: onGutterScroll, spellCheck: false, wrap: 'off',
-            }),
-          ),
+          hostManaged
+            ? h('div', { className: 'dcp-v-notice', style: { padding: '12px', whiteSpace: 'normal' } }, t('panelHostManaged'))
+            : h('div', { className: 'dcp-v-editor-wrap' },
+                h('div', { ref: gutterRef, className: 'dcp-v-linenums', 'aria-hidden': 'true' }, gutter.map((n) => h('div', { key: n }, String(n)))),
+                h('textarea', {
+                  className: 'dcp-v-editor', value: text, readOnly: readOnly,
+                  'aria-label': readOnly ? t('panelReadonly') : name,
+                  onChange: onChange, onScroll: onGutterScroll, spellCheck: false, wrap: 'off',
+                }),
+              ),
         ),
         h('div', { className: 'dcp-v-foot' },
           readOnly
