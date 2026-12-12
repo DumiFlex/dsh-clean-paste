@@ -437,3 +437,6 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
   path to the host attachment store fails there (failed-upload wrapper
   tile), so gate rows for host attachments were verified by measurement on
   19997 instead. Host territory.
+
+### 1p — panel seats cannot carry params (2026-12-13)
+`openResource(address, { params })` on the native right bar and `openTab(kind, …)` on better-sidebar both create the tab, but the pane body's `useTabInfo()` resolves with an EMPTY navigation on first mount (verified: same factory instance via an INST tag, `openPanel` logged, body stamped `openName: null, nav: null`). The pane body therefore renders as an empty paste sheet. Fix shipped: `openPanel` now opens every non-image tile in the right-docked overlay viewer (read-only for host attachments, editable for pasted text) instead of the native/better faces; the face registrations stay for a future host that passes params.

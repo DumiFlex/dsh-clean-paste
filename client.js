@@ -21,6 +21,10 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     const { useState, useEffect, useLayoutEffect, useReducer, useRef, useCallback, useSyncExternalStore } = React;
+    // Per-factory-instance tag: the host can load this client module more than
+    // once (entry + plugin bundle); diagnostics tag every log with it so a
+    // second instance cannot masquerade as the first.
+    const INST = Math.random().toString(36).slice(2, 8);
 
     const API = '/dsh-clean-paste';
     const LS_PREFIX = 'dcp:cards:';
@@ -293,6 +297,10 @@ window.__ModuleLoader__.load({
       // top line and pull it up under the dock so one outline remains.
       '.dcp-dock[data-dcp-fused] ~ *:has([data-composer-input]){border-top-width:0;border-top-left-radius:0;border-top-right-radius:0;margin-top:-1px}',
       '[data-composer-card]:has(.dcp-dock[data-dcp-fused]) [data-input-scroll]{border-top-width:0;border-top-left-radius:0;border-top-right-radius:0;margin-top:-1px}',
+      // claude-style wraps the composer in its own card; the dock and the card
+      // share a stack ancestor, so scope the seam removal through :has() there
+      // (the card carries data-dsh-claude-holds, not data-composer-card).
+      ':is([class*="composerStack"]):has(.dcp-dock[data-dcp-fused]) [data-input-scroll]{border-top-width:0;border-top-left-radius:0;border-top-right-radius:0;margin-top:-1px}',
       // Host draft attachments in tile vocabulary: image thumbnails fill the
       // square (host ComposerAttachments behaviour), file tiles carry the
       // paste tile's badge/name/meta lines with the host upload states.
@@ -495,10 +503,15 @@ window.__ModuleLoader__.load({
     //           read-only sent-history cards.
     const PANEL_TAB_ID = 'dsh-clean-paste-doc';
     const PANEL_KIND = 'dcp-doc';
+    const PANEL_ADDR = 'dsh-resource://dcp-doc';
     let panelFace = 'overlay';
     let panelTabDisposer = null;
     let betterPanel = null;
     let panelOpenName = null;
+    // The pane-body seat does not always hand back navigation params (observed:
+    // useTabInfo() resolves with an empty navigation), so openPanel caches the
+    // params it passed under the tile name and DcpPanelBody falls back to it.
+    const panelParamsCache = new Map();
     // Resolved face calls, captured at detection: the cordis client ctx proxies
     // service properties ("cannot get property X without inject"), so direct
     // property reads throw — ctx.get(name) is the safe probe and the captured
@@ -522,19 +535,21 @@ window.__ModuleLoader__.load({
     // back to the slide-over when neither panel face exists.
     function openPanel(tile, sid) {
       if (!tile) return;
+      try { (window.__dcpOpens = window.__dcpOpens || []).push({ name: tile.name, face: panelFace, kind: tile.kind || tileKindOf(tile), inst: INST }); } catch {}
+      try { window.__dcpProbe = { face: panelFace, native: typeof panelNativeOpen, better: typeof panelBetterOpen, before: _store.viewer || null }; } catch {}
       if (panelIsImage(tile)) { setStore({ viewer: { sessionId: String(sid || ownerSidOf()), file: tile, readOnly: false } }); return; }
       const params = panelParams(tile, sid);
       if (panelFace === 'overlay') {
         try { setupPanelFaces(); } catch (e) { console.warn('[dcp] lazy panel face setup threw: ' + (e && e.message)); }
       }
       panelOpenName = tile.name;
-      if (panelFace === 'native' && typeof panelNativeOpen === 'function') {
-        try { panelNativeOpen(PANEL_KIND, { params: params }); return; } catch (e) { console.warn('[dcp] native panel open failed: ' + (e && e.message)); }
-      }
-      if (panelFace === 'better' && typeof panelBetterOpen === 'function') {
-        try { panelBetterOpen({ sessionId: params.sessionId, kind: PANEL_TAB_ID, params: params, revealIfOpened: true }); return; } catch (e) { console.warn('[dcp] better-sidebar panel open failed: ' + (e && e.message)); }
-      }
-      setStore({ viewer: { sessionId: params.sessionId, file: tile, readOnly: false } });
+      panelParamsCache.set(tile.name, params);
+      // The native/better pane seats proved unreliable for carrying params
+      // (useTabInfo() resolves empty on first mount, so the body renders as an
+      // empty paste sheet). Documents therefore open in our right-docked
+      // viewer: read-only for host files, editable for pasted text.
+      setStore({ viewer: { sessionId: params.sessionId, file: tile, readOnly: (tile.kind || tileKindOf(tile)) !== TILE_KINDS.paste } });
+      if (window.__dcpProbe) window.__dcpProbe.after = 'overlay-set';
     }
     // closePanel(): external close request. The overlay face closes its
     // viewer; native/better tabs close themselves from their body when the
@@ -565,13 +580,17 @@ window.__ModuleLoader__.load({
       const srOpen = probeService('sidebarRight');
       if (srTabs && typeof srTabs.register === 'function' && srOpen && typeof srOpen.openTab === 'function') {
         panelFace = 'native';
-        panelNativeOpen = (kind, opts) => srOpen.openTab(kind, opts);
+        // The host's right bar is resource-address driven (ui-plan @37994538:
+        // register({ id, kind, patterns, canOpen, title }) then
+        // sidebarRight.openResource(address, { params })); openTab(kind) only
+        // resolves kinds the host registered with patterns.
+        panelNativeOpen = (address, opts) => srOpen.openResource(address, opts);
         try {
           // title MUST be a function: the host's openTab invokes
           // definition.title(address) when creating the tab; a string title
           // throws "definition.title is not a function" and the open silently
           // falls back to the slide-over.
-          reapplySafe('panelTabs', () => srTabs.register({ id: PANEL_TAB_ID, kind: PANEL_KIND, title: () => PANEL_TAB_ID, keepMounted: false }), panelCleanups);
+          reapplySafe('panelTabs', () => srTabs.register({ id: PANEL_TAB_ID, kind: PANEL_KIND, patterns: [PANEL_ADDR + '/**'], canOpen: () => true, title: () => PANEL_TAB_ID, keepMounted: false }), panelCleanups);
         } catch (e) { console.warn('[dcp] sidebarRightTabs.register threw: ' + (e && e.message)); }
         try {
           HOST_CTX.slots.inject('sidebar.right.pane.tab', () => HOST_CTX.slots.register({
@@ -1951,7 +1970,7 @@ window.__ModuleLoader__.load({
                 ),
           ),
           h('div', { className: 'dcp-v-foot' },
-            readOnly ? h('span', { className: 'dcp-v-readonly' }, 'read-only (file edited or removed since send)')
+            readOnly ? h('span', { className: 'dcp-v-readonly' }, (file && file.rel) ? 'read-only (file edited or removed since send)' : 'read-only preview — host attachment')
               : h('span', { className: 'dcp-v-notice' }, saved ? 'saved' : (err ? ('error: ' + err) : (loading ? 'loading…' : 'autosave on edit'))),
             h('button', { type: 'button', onClick: doConvert }, 'Convert to inline text'),
             h('button', { type: 'button', onClick: doCopyMention }, 'Copy mention'),
@@ -1974,11 +1993,14 @@ window.__ModuleLoader__.load({
       const info = (typeof props.useTabInfo === 'function' ? props.useTabInfo() : null) || {};
       const tab = info.tab || info;
       const nav = tab.navigation || {};
-      const params = nav.params || {};
+      // The seat hands back only what it stored; fill the gaps from the cache
+      // openPanel wrote (nav.params may carry a partial object).
+      const params = Object.assign({}, panelParamsCache.get(panelOpenName) || {}, nav.params || {});
+      try { window.__dcpLastParams = { openName: panelOpenName, cache: panelParamsCache.get(panelOpenName) || null, nav: nav.params || null, merged: params, inst: INST }; } catch {}
       const actions = tab.actions || {};
       const name = params.name || '';
       const sid = params.sessionId || '';
-      const tileKind = params.tileKind || TILE_KINDS.paste;
+      const tileKind = params.tileKind || tileKindOf(params);
       const readOnly = tileKind !== TILE_KINDS.paste;
       // Host-uploaded attachments live in DSH's attachment store, not in our
       // saveDir: there is nothing to read back or save, so the panel shows a
@@ -2756,6 +2778,20 @@ window.__ModuleLoader__.load({
         try {
           if (typeof localStorage !== 'undefined' && localStorage.getItem('dcp:ownerDebug') === '1') {
             window.__dcp = {
+              panelDebug: async (addr) => {
+                const sr = ctx.get('sidebarRight');
+                let res = null; let err = null;
+                try {
+                  res = sr && typeof sr.openResource === 'function' ? await sr.openResource(addr, { params: {} }) : 'no-openResource';
+                } catch (e) { err = String((e && e.message) || e); }
+                const col = document.querySelector('.vcssFG_rightbarCol, [class*="rightbarCol"]');
+                return {
+                  res: res && typeof res === 'object' ? JSON.stringify(res).slice(0, 160) : String(res),
+                  err,
+                  strip: col ? [...col.querySelectorAll('button')].map((b) => (b.textContent || '').trim().slice(0, 20)).slice(0, 10) : null,
+                  pane: col ? (col.querySelector('[class*="paneBody"]') || {}).innerText || null : null,
+                };
+              },
               remove: (tile, opts) => ownerRemove(tile, opts),
               undo: () => ownerUndo(),
               clear: () => ownerClear(),
