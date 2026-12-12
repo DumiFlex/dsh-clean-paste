@@ -152,8 +152,10 @@ export function apply(ctx, config) {
     };
   }
   const boot = settings();
-  const saveDir = boot.saveDir;
-  const maxBytes = boot.maxPasteBytes;
+  // Live reads: .volatile() fields change without a restart, so every route
+  // must resolve saveDir / maxPasteBytes per request, never from boot values.
+  const sd = () => normRelDir(setting('saveDir', '.dsh/pastes'));
+  const mb = () => Math.max(0, Math.trunc(Number(setting('maxPasteBytes', 5 * 1024 * 1024))));
   const noteMarker = '[dsh-clean-paste:';
 
   // (isAbsPath and relToWorkspace are declared above, before settings():
@@ -275,7 +277,7 @@ export function apply(ctx, config) {
     const ext = m ? m[2] : '';
     for (let i = 0; i < 1000; i++) {
       const cand = i === 0 ? base : `${stem}-${i}${ext}`;
-      const abs = absPath(workspace, saveDir, cand);
+      const abs = absPath(workspace, sd(), cand);
       if (abs && !(await exists(abs))) return cand;
     }
     return `${stem}-${Date.now()}${ext}`;
@@ -285,7 +287,7 @@ export function apply(ctx, config) {
   async function ensureGitignore(workspace) {
     if (!workspace) return false;
     const gi = workspace + '/.gitignore';
-    const line = saveDir;
+    const line = sd();
     const has = (content) => content.split('\n').some((l) => l.trim() === line || l.trim() === line + '/');
     try {
       const existing = await fsnode.readFile(gi, 'utf8');
@@ -355,7 +357,7 @@ export function apply(ctx, config) {
       // `build` is a live-generation marker: the running host caches the
       // linked module, so a value that does not appear here means the file on
       // disk is newer than the code answering requests.
-      handler: (_req, res) => send(res, 200, { build: 7, saveDir, maxBytes, ...settings() }),
+      handler: (_req, res) => send(res, 200, { build: 8, ...settings() }),
     })
   );
 
@@ -398,14 +400,14 @@ export function apply(ctx, config) {
           const text = typeof body.text === 'string' ? body.text : '';
           const bytes = Buffer.byteLength(text);
           if (bytes === 0) return send(res, 400, { ok: false, error: 'empty text' });
-          if (bytes > maxBytes) return send(res, 413, { ok: false, error: 'too-large', maxBytes });
+          if (bytes > mb()) return send(res, 413, { ok: false, error: 'too-large', maxBytes: mb() });
           const workspace = await resolveWorkspace(body);
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const base = normBasename(body.name ?? 'paste-' + Date.now() + '.txt');
           // overwrite: the viewer editing an already staged file writes that same
           // file, so no -2/-3 collision name is resolved on every keystroke.
           const filename = body.overwrite === true ? base : await resolveName(workspace, base);
-          const abs = absPath(workspace, saveDir, filename);
+          const abs = absPath(workspace, sd(), filename);
           if (!abs) return send(res, 400, { ok: false, error: 'unsafe path' });
           await fsnode.mkdir(abs.slice(0, abs.lastIndexOf('/')), { recursive: true });
           await fsnode.writeFile(abs, text, 'utf8');
@@ -413,7 +415,7 @@ export function apply(ctx, config) {
           send(res, 200, {
             ok: true,
             filename,
-            rel: saveDir + '/' + filename,
+            rel: sd() + '/' + filename,
             path: abs,
             bytes,
             lines: lineCount(text),
@@ -438,17 +440,17 @@ export function apply(ctx, config) {
           const data = typeof body.dataBase64 === 'string' ? body.dataBase64 : '';
           const bytes = Buffer.from(data, 'base64');
           if (bytes.length === 0) return send(res, 400, { ok: false, error: 'empty image' });
-          if (bytes.length > maxBytes) return send(res, 413, { ok: false, error: 'too-large', maxBytes });
+          if (bytes.length > mb()) return send(res, 413, { ok: false, error: 'too-large', maxBytes: mb() });
           const workspace = await resolveWorkspace(body);
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const base = normBasename(body.name ?? 'img-' + Date.now() + '.png');
           const filename = await resolveName(workspace, base);
-          const abs = absPath(workspace, saveDir, filename);
+          const abs = absPath(workspace, sd(), filename);
           if (!abs) return send(res, 400, { ok: false, error: 'unsafe path' });
           await fsnode.mkdir(abs.slice(0, abs.lastIndexOf('/')), { recursive: true });
           await fsnode.writeFile(abs, bytes);
           const gitignoreAdded = await ensureGitignore(workspace);
-          send(res, 200, { ok: true, filename, rel: saveDir + '/' + filename, path: abs, bytes: bytes.length, mime, gitignoreAdded });
+          send(res, 200, { ok: true, filename, rel: sd() + '/' + filename, path: abs, bytes: bytes.length, mime, gitignoreAdded });
         } catch (e) {
           send(res, 500, { ok: false, error: String((e && e.message) || e) });
         }
@@ -472,7 +474,7 @@ export function apply(ctx, config) {
           const workspace = await resolveWorkspace({ sessionId: session, workspace: url.searchParams.get('workspace') ?? '' });
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           const fname = normBasename(name);
-          const abs = absPath(workspace, saveDir, fname);
+          const abs = absPath(workspace, sd(), fname);
           if (!abs) return send(res, 400, { ok: false, error: 'unsafe path' });
           if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(fname)) {
             const buf = await fsnode.readFile(abs);
@@ -507,7 +509,7 @@ export function apply(ctx, config) {
           const name = body.name ?? '';
           const workspace = await resolveWorkspace({ sessionId: session });
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
-          const abs = absPath(workspace, saveDir, normBasename(name));
+          const abs = absPath(workspace, sd(), normBasename(name));
           if (!abs) return send(res, 400, { ok: false, error: 'unsafe path' });
           await fsnode.unlink(abs);
           send(res, 200, { ok: true });
@@ -532,12 +534,12 @@ export function apply(ctx, config) {
           const workspace = await resolveWorkspace({ sessionId: session });
           if (!workspace) return send(res, 500, { ok: false, error: 'no workspace' });
           if (!oldBase || !newBase || oldBase === newBase) return send(res, 400, { ok: false, error: 'same or empty name' });
-          const oldAbs = absPath(workspace, saveDir, oldBase);
-          const newAbs = absPath(workspace, saveDir, newBase);
+          const oldAbs = absPath(workspace, sd(), oldBase);
+          const newAbs = absPath(workspace, sd(), newBase);
           if (!oldAbs || !newAbs) return send(res, 400, { ok: false, error: 'unsafe path' });
           if (await exists(newAbs)) return send(res, 409, { ok: false, error: 'target exists' });
           await fsnode.rename(oldAbs, newAbs);
-          send(res, 200, { ok: true, oldName: oldBase, filename: newBase, rel: saveDir + '/' + newBase });
+          send(res, 200, { ok: true, oldName: oldBase, filename: newBase, rel: sd() + '/' + newBase });
         } catch (e) {
           send(res, 500, { ok: false, error: String((e && e.message) || e) });
         }
@@ -548,11 +550,11 @@ export function apply(ctx, config) {
   // ---- agent/pre-step: append a short note to each staged-file mention ----
   function noteMentions(text, workspace) {
     if (typeof text !== 'string' || !text || text.includes(noteMarker)) return Promise.resolve(text);
-    const re = new RegExp('@' + saveDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[^\s"\u0022]+', 'g');
+    const re = new RegExp('@' + sd().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/[^\s"\u0022]+', 'g');
     const absList = [];
     let m;
     while ((m = re.exec(text))) {
-      const abs = absPath(workspace, saveDir, m[0].slice(1));
+      const abs = absPath(workspace, sd(), m[0].slice(1));
       if (abs) absList.push(abs);
     }
     if (!absList.length) return Promise.resolve(text);
@@ -634,7 +636,7 @@ export function apply(ctx, config) {
       resolveWorkspace({ sessionId: id })
         .then((workspace) => {
           if (!workspace) return;
-          const abs = workspace.replace(/[\\]+$/, '') + '/' + saveDir;
+          const abs = workspace.replace(/[\\]+$/, '') + '/' + sd();
           return fsnode.rm(abs, { recursive: true, force: true });
         })
         .catch(() => {});
