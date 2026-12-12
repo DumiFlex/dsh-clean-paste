@@ -18,6 +18,8 @@
   "panelSaved": "已保存",
   "panelLoading": "加载中…",
   "panelError": "错误：",
+  "tooLarge": "粘贴超出大小限制——已保持内联。",
+  "stageFailed": "无法暂存该粘贴——已保持内联。",
   "summary": "把大块粘贴转成工作区文件，用提及引用。",
   "unavailable": "宿主当前没有提供这些设置。",
   "readOnly": "这个安装的设置是只读的。",

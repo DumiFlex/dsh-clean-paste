@@ -205,6 +205,7 @@ window.__ModuleLoader__.load({
       '.dcp-v-foot button:hover{background:var(--dcp-hover,rgba(120,120,120,.12))}',
       '.dcp-v-foot button.dcp-danger{color:var(--dcp-accent,#c9821d)}',
       '.dcp-v-notice{font-size:11px;color:var(--dcp-accent,#c9821d)}',
+      '.dcp-notice{font-size:11px;color:var(--dcp-label2,#666);padding:2px 8px;white-space:nowrap}',
       '.dcp-v-readonly{font-size:11px;color:var(--dcp-label2,#777);font-style:italic}',
       '.dcp-cos{background:var(--dcp-card,#fff);color:var(--dcp-label,#111)}',
       // Settings: the controls come from dsh-client-ui-primitives (Switch,
@@ -428,6 +429,7 @@ window.__ModuleLoader__.load({
         dropTitle: 'Drop files to attach them to the message', dropBlocked: 'Files cannot be dropped here',
         panelTitle: 'Clean paste', panelReadonly: 'read-only preview', panelAutosave: 'autosave on edit',
         panelSaved: 'saved', panelLoading: 'loading…', panelError: 'error: ',
+        tooLarge: 'Paste over the size limit — kept inline.', stageFailed: 'Could not stage the paste — kept inline.',
       },
       zh: {
         remove: '移除', convert: '转为行内文本', open: '打开查看器',
@@ -437,6 +439,7 @@ window.__ModuleLoader__.load({
         dropTitle: '拖放文件以添加到消息', dropBlocked: '此处不能拖放文件',
         panelTitle: '整洁粘贴', panelReadonly: '只读预览', panelAutosave: '编辑自动保存',
         panelSaved: '已保存', panelLoading: '加载中…', panelError: '错误：',
+        tooLarge: '粘贴超出大小限制——已保持内联。', stageFailed: '无法暂存该粘贴——已保持内联。',
       },
     };
 
@@ -887,11 +890,22 @@ window.__ModuleLoader__.load({
     }
 
     // ---------------- viewer store ----------------
-    let _store = { viewer: null };
+    let _store = { viewer: null, notice: null };
     const _subs = new Set();
     function setStore(patch) { _store = Object.assign({}, _store, patch); for (const f of _subs) f(); }
     const subscribeStore = (fn) => { _subs.add(fn); return () => _subs.delete(fn); };
     const getStore = () => _store;
+    // One-line status (spec: oversized pastes fall back inline WITH a notice).
+    let _noticeTimer = null;
+    function showNotice(sid, text) {
+      setStore({ notice: { sid: normSid(sid), text } });
+      if (_noticeTimer) clearTimeout(_noticeTimer);
+      _noticeTimer = setTimeout(() => { _noticeTimer = null; setStore({ notice: null }); }, 6000);
+    }
+    function noticeFor(sid) {
+      const n = getStore().notice;
+      return n && (!sid || n.sid === normSid(sid)) ? n.text : null;
+    }
 
     // ---------------- naming / secrets / stats ----------------
     const stripBom = (s) => s.replace(/^\uFEFF/, '');
@@ -1322,6 +1336,7 @@ window.__ModuleLoader__.load({
       const tl = (key) => (typeof props.t === 'function' ? props.t(key) : (TILE_COPY.en[key] || key));
       useSyncExternalStore(subCards, getCardsVersion, getCardsVersion);
       useSyncExternalStore(subSeatLive, getSeatLiveVersion, getSeatLiveVersion);
+      useSyncExternalStore(subscribeStore, getStore, getStore);
 
       useEffect(() => {
         const node = nodeRef.current;
@@ -1348,6 +1363,7 @@ window.__ModuleLoader__.load({
 
       const tiles = ownerTiles(sessionId || '');
       const depth = undoDepth(sessionId || '');
+      const notice = noticeFor(sessionId || '');
 
       const onOpen = useCallback((tile) => {
         ownerAttach(sessionId);
@@ -1404,7 +1420,7 @@ window.__ModuleLoader__.load({
       // The row mounts only when non-empty (an undo opportunity keeps the dock
       // alive even after clear emptied the row).
       if (seatLive) return null;
-      if (!tiles.length && !depth) return null;
+      if (!tiles.length && !depth && !notice) return null;
       return h('div', {
         ref: nodeRef, className: 'dcp-dock',
         style: fuse ? Object.assign(themeStyle(theme), fuseVars(fuse)) : themeStyle(theme),
@@ -1420,6 +1436,7 @@ window.__ModuleLoader__.load({
           type: 'button', className: 'dcp-undo',
           'aria-label': tl('undo'), title: tl('undo'), onClick: onUndo,
         }, '↺') : null,
+        notice ? h('span', { className: 'dcp-notice', role: 'status' }, notice) : null,
       );
     }
 
@@ -1524,6 +1541,7 @@ window.__ModuleLoader__.load({
       const [dragActive, setDragActive] = useState(false);
       const tl = (key) => (typeof props.t === 'function' ? props.t(key) : (TILE_COPY.en[key] || key));
       useSyncExternalStore(subCards, getCardsVersion, getCardsVersion);
+      useSyncExternalStore(subscribeStore, getStore, getStore);
 
       // Seat liveness for the dock fallback, published before paint so the
       // dock never double-renders the row in the same commit.
@@ -1566,6 +1584,7 @@ window.__ModuleLoader__.load({
       const tiles = ownerProps ? ownerTiles(sessionId || '') : [];
       const depth = ownerProps ? undoDepth(sessionId || '') : 0;
       const itemCount = attachments.length + tiles.length;
+      const notice = noticeFor(sessionId || '');
 
       const onOpen = useCallback((tile) => {
         ownerAttach(sessionId);
@@ -1668,7 +1687,7 @@ window.__ModuleLoader__.load({
       if (!ownerProps) return null;
       // The row mounts only when the rail would have content (an undo
       // opportunity keeps the seat alive after clear emptied the row).
-      if (!itemCount && !depth) return null;
+      if (!itemCount && !depth && !notice) return null;
       const scrollByDir = (dir) => {
         const el = railRef.current;
         if (el) el.scrollBy({ left: dir * Math.max(120, Math.round(el.clientWidth * 0.8)), behavior: 'smooth' });
@@ -1695,6 +1714,7 @@ window.__ModuleLoader__.load({
           type: 'button', className: 'dcp-undo',
           'aria-label': tl('undo'), title: tl('undo'), onClick: onUndo,
         }, '↺') : null,
+        notice ? h('span', { className: 'dcp-notice', role: 'status' }, notice) : null,
         dragActive ? h('div', { className: 'dcp-drop-mask', role: 'status' },
           h('div', { className: 'dcp-drop-card' },
             h('div', { className: 'dcp-drop-title' }, props.canAcceptDrop ? tl('dropTitle') : tl('dropBlocked')),
@@ -2228,6 +2248,8 @@ window.__ModuleLoader__.load({
         } catch (err) {
           // Fallback: keep the text inline so nothing is lost.
           if (text) insertAtComposer(composerEl, setDraft, draft, text);
+          const copy = String((navigator.language || '').toLowerCase()).indexOf('zh') === 0 ? TILE_COPY.zh : TILE_COPY.en;
+          showNotice(sid, /413|too large/i.test(String(err && err.message)) ? copy.tooLarge : copy.stageFailed);
           if (SETTINGS.debug) console.warn('dsh-clean-paste staging failed; pasted inline', err && err.message);
         }
       })();

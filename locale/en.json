@@ -18,6 +18,8 @@
   "panelSaved": "saved",
   "panelLoading": "loading…",
   "panelError": "error: ",
+  "tooLarge": "Paste over the size limit — kept inline.",
+  "stageFailed": "Could not stage the paste — kept inline.",
   "summary": "Turn large pastes into workspace files, referenced by mention.",
   "unavailable": "The host does not serve these settings right now.",
   "readOnly": "This installation stores settings read-only.",
