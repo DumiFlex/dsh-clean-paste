@@ -508,6 +508,10 @@ window.__ModuleLoader__.load({
     let panelTabDisposer = null;
     let betterPanel = null;
     let panelOpenName = null;
+    // Set by DcpPanelBody on every render: openPanel uses it to notice when the
+    // host created the tab but left the pane on another tab (observed under
+    // dsh-claude-style's home panel) and a reuse-open activates it.
+    let panelBodyRenderedAt = 0;
     // The pane-body seat does not always hand back navigation params (observed:
     // useTabInfo() resolves with an empty navigation), so openPanel caches the
     // params it passed under the tile name and DcpPanelBody falls back to it.
@@ -544,10 +548,42 @@ window.__ModuleLoader__.load({
       }
       panelOpenName = tile.name;
       panelParamsCache.set(tile.name, params);
-      // The native/better pane seats proved unreliable for carrying params
-      // (useTabInfo() resolves empty on first mount, so the body renders as an
-      // empty paste sheet). Documents therefore open in our right-docked
-      // viewer: read-only for host files, editable for pasted text.
+      panelBodyRenderedAt = 0;
+      // Host-uploaded files have no staged text to edit; the pane seats park on
+      // claude style's home panel for them, so they open read-only in the
+      // right-docked viewer instead of fighting the seat.
+      if (!params.path && (tile.kind || tileKindOf(tile)) !== TILE_KINDS.paste) {
+        setStore({ viewer: { sessionId: params.sessionId, file: tile, readOnly: true } });
+        if (window.__dcpProbe) window.__dcpProbe.after = 'overlay-hostfile';
+        return;
+      }
+      // DeepSeek's own right bar first, better-sidebar second, slide-over last.
+      // The native seat carries params through useTabInfo().tab.navigation
+      // (verified live: tabKeys include navigation, nav.params arrives whole).
+      if (panelFace === 'native' && typeof panelNativeOpen === 'function') {
+        const address = PANEL_ADDR + '/' + encodeURIComponent(params.sessionId || '') + '/' + encodeURIComponent(params.file || 'view');
+        try {
+          panelNativeOpen(address, { params: params, replaceTab: true });
+          if (window.__dcpProbe) window.__dcpProbe.after = 'native-open';
+          // The host can create the tab without activating it (the pane stays
+          // on claude-style's home panel); a reuse-open activates an existing
+          // tab, so retry once when our body never rendered.
+          setTimeout(() => {
+            if (panelBodyRenderedAt !== 0) return;
+            try { panelNativeOpen(address, { params: params }); } catch (e) { console.warn('[dcp] native panel retry failed: ' + (e && e.message)); }
+            setTimeout(() => {
+              if (panelBodyRenderedAt !== 0) return;
+              // Still no body: the pane is parked on another surface (claude
+              // style's home panel). Fall back to the right-docked viewer.
+              setStore({ viewer: { sessionId: params.sessionId, file: tile, readOnly: (tile.kind || tileKindOf(tile)) !== TILE_KINDS.paste } });
+            }, 900);
+          }, 1200);
+          return;
+        } catch (e) { console.warn('[dcp] native panel open failed: ' + (e && e.message)); }
+      }
+      if (panelFace === 'better' && typeof panelBetterOpen === 'function') {
+        try { panelBetterOpen({ sessionId: params.sessionId, kind: PANEL_TAB_ID, params: params, revealIfOpened: true }); if (window.__dcpProbe) window.__dcpProbe.after = 'better-open'; return; } catch (e) { console.warn('[dcp] better-sidebar panel open failed: ' + (e && e.message)); }
+      }
       setStore({ viewer: { sessionId: params.sessionId, file: tile, readOnly: (tile.kind || tileKindOf(tile)) !== TILE_KINDS.paste } });
       if (window.__dcpProbe) window.__dcpProbe.after = 'overlay-set';
     }
@@ -1993,10 +2029,11 @@ window.__ModuleLoader__.load({
       const info = (typeof props.useTabInfo === 'function' ? props.useTabInfo() : null) || {};
       const tab = info.tab || info;
       const nav = tab.navigation || {};
+      panelBodyRenderedAt = Date.now();
       // The seat hands back only what it stored; fill the gaps from the cache
       // openPanel wrote (nav.params may carry a partial object).
       const params = Object.assign({}, panelParamsCache.get(panelOpenName) || {}, nav.params || {});
-      try { window.__dcpLastParams = { openName: panelOpenName, cache: panelParamsCache.get(panelOpenName) || null, nav: nav.params || null, merged: params, inst: INST }; } catch {}
+      try { window.__dcpLastParams = { openName: panelOpenName, cache: panelParamsCache.get(panelOpenName) || null, nav: nav.params || null, merged: params, inst: INST, hasUseTabInfo: typeof props.useTabInfo, tabKeys: info.tab ? Object.keys(info.tab) : null, propKeys: Object.keys(props) }; } catch {}
       const actions = tab.actions || {};
       const name = params.name || '';
       const sid = params.sessionId || '';
