@@ -1,30 +1,40 @@
 # dsh-clean-paste — verification
 
-Version 0.3.0, checked 2026-12-24 on Linux with Chrome and a mock model that records
-each request. Setups: DSH 0.2.2-rc.5; DSH 0.3.0-rc.4; DSH 0.3.0-rc.4 with
-dsh-claude-style 0.23.5 and dsh-better-sidebar 0.36.0.
+Version 0.4.0, checked 2026-12-24 on Linux with Chrome and a mock model that records
+each request. The packed npm tarball was installed into new profiles of:
+DSH 0.2.2-rc.5; DSH 0.3.0-rc.4; DSH 0.3.0-rc.4 with dsh-claude-style 0.23.5 and
+dsh-better-sidebar 0.36.0; DSH 0.4.0-alpha.1. The spacing fix for Claude Style came
+last and was rechecked on the two 0.3.0-rc.4 setups.
 
-## On all three setups
+## On all four
 
-26 steps in the real UI: short paste stays text; big paste becomes card, mention and
-identical file; one Enter sends; card leaves and file stays; note present; read paged;
-`grep` finds a line in the ignored folder; Ctrl+Shift+V; two rapid pastes; remove and
-undo; reload with a draft; clear and Ctrl+Z; panel shows, renames, saves; insert as
-text; hand-deleted mention; unauthenticated request refused; session reload.
+- 26 steps in the real UI: short paste stays text; big paste becomes card, mention and
+  identical file; one Enter sends; card leaves and file stays; note present; read paged;
+  `grep` finds a line in the ignored folder; Ctrl+Shift+V; two rapid pastes; remove and
+  undo; reload with a draft; clear and Ctrl+Z; panel shows, renames, saves; insert as
+  text; hand-deleted mention; unauthenticated request refused; session reload.
+- Six messages, a 900-line log in each of the first four; the model reads each once. Size
+  of each request on 0.3.0-rc.4, in characters without the system prompt:
 
-Also: panel after a reload, panel for a file that was sent, 620 px wide window, saving
-settings, and a pasted image with a text-only model.
+  | Shorten old reads | 1 | 2 | 3 | 4 | 5 | 6 |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | off | 13,253 | 22,484 | 31,723 | 40,962 | 41,076 | 41,190 |
+  | on | 13,253 | 22,492 | 23,902 | 25,312 | 17,597 | 9,882 |
 
-## On both 0.3.0-rc.4 setups
+  The chat reloads and continues afterwards.
 
-Light and dark by screenshot; image with a vision model reaches the model as an image;
-a large file attached through DSH gets the note.
+## On some
+
+- 0.3.0-rc.4 (version 0.3.0 of the plugin): image with a text-only and with a vision
+  model, large file attached through DSH, panel after a reload, 620 px wide window,
+  saving settings, light and dark.
+- 0.3.0-rc.4 with both plugins and DSH's side chat: a paste lands only in the message box
+  it was made in.
 
 ## Not checked
 
-The Windows desktop app; a real local model; main and side chat open at the same time;
-better-sidebar plug-ins other than the sidebar itself.
+The Windows desktop app; a real local model; a real publish to npm (only a dry run).
 
 ## Repeat
 
-`npm test` runs the 17 host tests.
+`npm test` runs the 18 host tests.

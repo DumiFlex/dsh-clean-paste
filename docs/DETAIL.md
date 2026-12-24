@@ -52,8 +52,10 @@ session and file name from the address, which survives a reload.
 
 ## Styling
 
-Only `--dsw-*` variables, no theme detection. One rule targets Claude Style: it draws
-its box around the cards only, so the status line needs different margins there.
+Only `--dsw-*` variables, no theme detection. Two rules target Claude Style: it draws
+its box around the cards only, so the status line needs different margins; and it keeps
+the row 140px high for image previews, which `data-dcp-files-only` switches off when
+there is no image.
 
 ## Host bridge
 
@@ -71,6 +73,11 @@ reported by the client → service default.
 - `tools/post-execute` returns `{ kind: 'accept', value }` with fewer `lines` for
   a `read` of a staged file; DSH re-renders it with its own "Use offset=N" footer.
   Nested calls (`exec.parent`) stay whole: they feed a script, not the context.
+- `releaseOldReads` runs before `next()` on a user message. It replaces `read` results
+  older than the previous turn with the protocol of DSH's `tool-result-pruner`: a
+  `compaction/prune` event, then a `tool/result` with `surfaceOp: replace`. The log keeps
+  the original. It waits for 1,500 tokens, because a local server re-processes the prompt
+  from the changed point.
 - `.owners.json` in the save folder maps file → session. Cleanup uses
   `workspace/session-archived`. Never use `session/disposed`: it also fires when
   DSH unloads a session or exits.

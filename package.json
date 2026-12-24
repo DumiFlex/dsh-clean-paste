@@ -1,9 +1,21 @@
 {
   "name": "dsh-clean-paste",
-  "version": "0.3.0",
-  "private": true,
+  "version": "0.4.0",
   "type": "module",
-  "description": "Turn large clipboard pastes into workspace files, shown as compact cards above the composer, referenced by mention instead of expanding the text into the prompt.",
+  "description": "DeepSeek Harness plugin that keeps large pastes, logs and attached files out of the model's context. Made for local models.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "local-llm",
+    "context-window",
+    "clipboard",
+    "paste",
+    "logs"
+  ],
+  "license": "MIT",
+  "author": "DumiFlex",
   "icon": "./icon.svg",
   "exports": {
     ".": "./index.js",
@@ -19,8 +31,20 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "NOTES.md"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.5.0-0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test",
+    "locale": "node sync-locale.mjs",
+    "prepublishOnly": "npm run locale && npm test"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -34,8 +58,5 @@
         "@deepseek-ai/dsh-client-ui-workspace"
       ]
     }
-  },
-  "scripts": {
-    "test": "node --test"
   }
 }

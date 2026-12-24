@@ -15,7 +15,12 @@ with small context windows.
    a model that just opens the file would load it all. Reads now return about
    `readPageTokens` tokens, and the model can ask for the next part.
 
-Points 2 and 3 also cover large text files you attach with DSH's own + button or by
+4. **Old reads are shortened.** Two messages later, what the model read from these
+   files becomes a one-line pointer. The chat still shows it, and the model can read
+   it again. This happens only once about 1,500 tokens can be freed, because a local
+   server has to process the prompt again from that point.
+
+Points 2 to 4 also cover large text files you attach with DSH's own + button or by
 drag and drop.
 
 Measured with a 98 KB log and a test model that simply reads the file: the
@@ -57,6 +62,7 @@ paged.
 | `cleanupOnSessionDelete` | `false` | delete a session's own pasted files when it is archived |
 | `readPageTokens` | `2000` | most tokens per read; lower it for small context windows, `0` = no limit |
 | `readPageScope` | `staged` | limit reads of `staged` (pasted and attached files) or `all` files |
+| `releaseOldReads` | `true` | two messages later, replace what the model read from these files with a one-line pointer |
 | `maxPasteBytes` | `5242880` | larger pastes stay inline with a notice |
 | `debug` | `false` | extra lines in the browser console |
 
@@ -79,13 +85,19 @@ dsh-clean-paste/
 ## Install
 
 ```
-dsh plugin --profile web     add <path-to>/dsh-clean-paste
-dsh plugin --profile desktop add <path-to>/dsh-clean-paste
+dsh plugin --profile web     add dsh-clean-paste
+dsh plugin --profile desktop add dsh-clean-paste
 ```
 
-Restart the app afterwards (host-entry changes need a full restart; client-only
-changes reload with the page). Or from a session: `plugin_manager install_bundle
-<path>` — same restart rule.
+Or in DSH: Plugins → Add plugin → `dsh-clean-paste`. Restart DSH afterwards. Needs
+DSH 0.2.2-rc.5 or newer. For a local checkout, use its folder instead of the name.
+
+## Release a new version
+
+```
+npm version patch      # or minor / major; also creates the git tag
+npm publish            # runs the tests first
+```
 
 ## Docs
 

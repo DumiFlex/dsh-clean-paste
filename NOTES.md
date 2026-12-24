@@ -474,3 +474,12 @@ include `src/` and `docs/`, so there is no need to scan `app.asar`.
 - **Claude Style** restyles DSH's component by its class names and redefines `--dsw-*`.
   Reusing both is the whole integration.
 - **better-sidebar 0.36** hosts DSH's native sidebar tabs; no separate registration.
+
+## 4 — 0.4.0 (2026-12-24)
+
+- **Replacing old tool results** is a supported session operation; see
+  `dsh-compaction-tool-result-pruner/src/index.ts`. The price event must come directly
+  before the replacement.
+- `engines.dsh` is checked with `includePrerelease`, so `<0.5.0-0` admits 0.4 alphas.
+- Claude Style marks DSH's nodes with `data-dsh-claude-part`; those are steadier hooks
+  than the hashed class names.
