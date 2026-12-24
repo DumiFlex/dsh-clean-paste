@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm run lint
+      - run: npm test
+      # locale/*.json are written from the texts in client.js.
+      - name: Are the locale files up to date?
+        run: |
+          npm run locale
+          git diff --exit-code -- locale || { echo "::error::Run npm run locale and commit locale/"; exit 1; }
+      - run: npm pack --dry-run

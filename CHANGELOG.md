@@ -1,16 +1,23 @@
 # Changelog
 
+## 0.4.2 — 2026-12-24
+
+- A new README that shows what the plugin does, with pictures from before and after.
+
+## 0.4.1 — 2026-12-24
+
+- Under dsh-claude-style, images are as high as the file cards (64px instead of 140px)
+  and the empty space around file cards is gone.
+- Images added with the + button or dropped in: if the model cannot view images, a
+  "Save as file" link appears, because DSH would refuse to send them.
+- Fixed the cursor landing inside a mention after two inserts in a row.
+
 ## 0.4.0 — 2026-12-24
 
 First npm release.
 
 - Shortens what the model read from pasted and attached files two messages ago
   ("Shorten old reads", on by default).
-- Under dsh-claude-style, images are as high as the file cards (64px instead of 140px)
-  and the empty space around file cards is gone.
-- Images added with the + button or dropped in: if the model cannot view images, a
-  "Save as file" link appears, because DSH would refuse to send them.
-- Fixed the cursor landing inside a mention after two inserts in a row.
 
 ## 0.3.0 — 2026-12-24
 
