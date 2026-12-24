@@ -95,7 +95,7 @@ Both also work for large text files you attach with DSH's + button or by draggin
 - **Changed your mind?** "Insert as text" above the cards puts the paste back into the message. After removing a card you have 30 seconds to undo it.
 - **Passwords and keys.** You get a warning when a paste looks like it contains one.
 - **After sending**, the card goes away and the file stays in `.dsh/pastes`, because your message points at it. The folder is added to `.gitignore`.
-- **Images.** A pasted image is attached if the model can view images and saved as a file if it can't.
+- **Images.** A pasted image is attached if the model can view images and saved as a file if it can't. With modlens installed, modlens takes pasted images for those models instead and puts the path of its own copy in the message.
 - **Themes.** Cards and colours are DSH's own, so skins such as `dsh-claude-style` apply to them. The sidebar also works inside `dsh-better-sidebar`.
 
 ## Settings

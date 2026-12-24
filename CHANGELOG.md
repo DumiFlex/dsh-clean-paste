@@ -1,5 +1,17 @@
 # Changelog
 
+## Next
+
+- "Undo remove" no longer writes over a file you pasted in the meantime.
+- After "Undo remove", Enter sends the message again instead of picking a file from the
+  mention popup. The number of tokens saved and "Insert as text" come back as well.
+- Ctrl+Z after deleting a mention brings its card and file back with it.
+- "Insert as text" keeps the space between the pasted text and the words after it.
+- Removing a paste no longer leaves an empty line in the message.
+- A file whose name starts like another one (`a.log` and `a.log.txt`) keeps its own card.
+- An image saved as a file for a model without vision: the note now also points the model
+  to an image reading tool, if a plugin such as modlens gives it one.
+
 ## 0.4.2 — 2026-12-24
 
 - A new README that shows what the plugin does, with pictures from before and after.
