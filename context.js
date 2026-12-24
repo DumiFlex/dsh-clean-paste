@@ -175,3 +175,14 @@ export function capReadValue(value, pageTokens) {
   }
   return keep < value.lines.length ? { ...value, lines: value.lines.slice(0, keep) } : null;
 }
+
+const RELEASED = 'were shown here earlier and removed to save context';
+/**
+ * Replacement text for an old `read` result, or null when it was replaced
+ * before. The envelope stays, so DSH keeps drawing its normal read card.
+ */
+export function releasedReadText(meta, text) {
+  if (text.includes(RELEASED) || !Array.isArray(meta?.lines) || !meta.lines.length) return null;
+  const first = meta.lines[0].number, last = meta.lines[meta.lines.length - 1].number;
+  return `<path>${meta.path}</path>\n<type>file</type>\n<content>\n(Lines ${first}-${last} of ${meta.totalLines} ${RELEASED}. Read again with offset=${first} if you need them.)\n</content>`;
+}

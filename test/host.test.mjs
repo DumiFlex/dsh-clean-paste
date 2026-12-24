@@ -211,3 +211,56 @@ test('many files stay within the note budget', async () => {
   assert.ok(estimateTokens(note) < 2500, String(estimateTokens(note)));
   for (let i = 0; i < 30; i++) assert.ok(note.includes(`f${i}.md —`), 'lists f' + i);
 });
+
+// A session surface that follows the host's replace protocol.
+function fakeSession(id, cwd) {
+  const events = [], nodes = [];
+  return {
+    id, header: { cwd }, events, surface: { nodes },
+    eventAt: (seq) => events[seq],
+    deriveEventMessage: (e) => e.data.message,
+    append(type, data, opts) {
+      const seq = events.push({ type, data }) - 1;
+      if (opts?.surfaceOp === 'append') nodes.push(seq);
+      else if (opts?.surfaceOp) {
+        assert.deepEqual(opts.sourceEventSeqs, [opts.surfaceOp.startSeq]);
+        assert.equal(events[seq - 1].type, 'compaction/prune', 'price event directly before the replacement');
+        nodes.splice(nodes.indexOf(opts.surfaceOp.startSeq), 1, seq);
+      }
+      return { seq };
+    },
+  };
+}
+const readResult = (file, turn, n = 90) => ({
+  turn, step: 1,
+  message: { id: 't' + turn, role: 'tool', toolCallId: 'c' + turn, source: { kind: 'tool', callId: 'c' + turn }, content: [{ type: 'text', text: `<path>${file}</path>\n` + 'data '.repeat(2000) }] },
+  meta: { path: file, offset: 1, totalLines: 400, lines: Array.from({ length: n }, (_, i) => ({ number: i + 1, text: 'x' })) },
+});
+
+test('old reads of staged files are released once, the last turn and other files are kept', async () => {
+  const services = { tokenMeter: { estimateMessage: () => 2500 } };
+  const run = async (config) => {
+    const t = await boot(config, { services });
+    const s = fakeSession('a', t.ws);
+    const staged = path.join(t.dir, 'a.log');
+    s.append('tool/result', readResult(staged, 1), { surfaceOp: 'append' });
+    s.append('tool/result', readResult(path.join(t.ws, 'src.js'), 1), { surfaceOp: 'append' });
+    s.append('tool/result', readResult(staged, 2), { surfaceOp: 'append' });
+    const step = (turn) => t.events['agent/pre-step']({ agent: { session: s }, turn, messages: [user('next')] }, async () => ({ kind: 'enter', messages: [user('next')] }));
+    await step(3);
+    const texts = () => s.surface.nodes.map((n) => s.events[n].data.message.content[0].text);
+    return { s, step, texts };
+  };
+  const { s, step, texts } = await run({});
+  assert.match(texts()[0], /Lines 1-90 of 400 were shown here .*offset=1/s);
+  assert.ok(texts()[0].length < 400);
+  assert.match(texts()[1], /data data/);
+  assert.match(texts()[2], /data data/);
+  assert.match(s.events[0].data.message.content[0].text, /data data/, 'the log keeps the original');
+  const count = s.events.length;
+  await step(3);
+  assert.equal(s.events.length, count, 'not released twice');
+  await step(4);
+  assert.match(texts()[2], /were shown here/);
+  assert.match((await run({ releaseOldReads: false })).texts()[0], /data data/);
+});

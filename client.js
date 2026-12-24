@@ -26,7 +26,7 @@ window.__ModuleLoader__.load({
       enableTextToFile: true, charThreshold: 1500, lineThreshold: 30,
       smartAutoNaming: true, imageMode: 'file-for-non-vision', saveDir: '.dsh/pastes',
       warnOnSecrets: true, cleanupOnSessionDelete: false,
-      maxPasteBytes: 5 * 1024 * 1024, readPageTokens: 2000, readPageScope: 'staged', debug: false,
+      maxPasteBytes: 5 * 1024 * 1024, readPageTokens: 2000, readPageScope: 'staged', releaseOldReads: true, debug: false,
     };
     let SETTINGS = { ...DEFAULTS };
     // Read at start, when the window regains focus, when the settings card closes
@@ -57,6 +57,9 @@ window.__ModuleLoader__.load({
     const CSS = [
       // Bar: the clickable cards are DSH's own, this only adds the affordance.
       '.dcp-bar{display:contents}',
+      // Claude Style keeps this row 140px high for image previews, which leaves a
+      // gap around 64px file cards. Without an image the row may shrink.
+      'body[data-dsh-claude-style] .dcp-bar[data-dcp-files-only] [data-dsh-claude-part=attachment-rail]{min-height:0!important}',
       '[data-dcp-open]{cursor:pointer}',
       '[data-dcp-open]:hover{background:var(--dsw-alias-interactive-bg-hover)}',
       '[data-dcp-open]:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
@@ -889,6 +892,7 @@ window.__ModuleLoader__.load({
       const notice = noticeFor(sid);
       return h('div', {
         ref: rootRef, className: 'dcp-bar', onClick: openFrom,
+        'data-dcp-files-only': attachments.every((a) => a.kind === 'file') ? '' : undefined,
         onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') openFrom(e); },
       },
         // Above the cards: Claude Style slides the input over the row's lower edge.
@@ -1299,6 +1303,8 @@ window.__ModuleLoader__.load({
         warnOnSecretsHint: 'Show a warning when a paste looks like it holds a password, key or token.',
         cleanupOnSessionDelete: 'Remove files when a session is archived',
         cleanupOnSessionDeleteHint: 'Deletes only the files pasted in that session. A restored session will no longer find them.',
+        releaseOldReads: 'Shorten old reads',
+        releaseOldReadsHint: 'Two messages later, replace what the model read from these files with a one-line pointer. The chat still shows it.',
         debug: 'Debug logging',
         debugHint: 'Write extra lines to the browser console.',
       },
@@ -1341,6 +1347,8 @@ window.__ModuleLoader__.load({
         warnOnSecretsHint: '粘贴内容疑似含密码、密钥或令牌时显示提醒。',
         cleanupOnSessionDelete: '归档会话时清理文件',
         cleanupOnSessionDeleteHint: '仅删除该会话粘贴的文件；恢复会话后将无法再找到它们。',
+        releaseOldReads: '精简旧的读取内容',
+        releaseOldReadsHint: '两条消息之后，把模型从这些文件读取的内容替换为一行提示；聊天中仍会显示。',
         debug: '调试日志',
         debugHint: '向浏览器控制台写入更多信息。',
       },
@@ -1386,6 +1394,7 @@ window.__ModuleLoader__.load({
           settingsBoolField('smartAutoNaming'),
           settingsBoolField('warnOnSecrets'),
           settingsBoolField('cleanupOnSessionDelete'),
+          settingsBoolField('releaseOldReads'),
           settingsBoolField('debug'),
         ]);
         this.store = this.form.bind(() => this.projection());
@@ -1406,7 +1415,7 @@ window.__ModuleLoader__.load({
 
     const FIELD_NAMES = [
       'charThreshold', 'lineThreshold', 'maxPasteBytes', 'readPageTokens', 'saveDir', 'imageMode', 'readPageScope',
-      'enableTextToFile', 'smartAutoNaming', 'warnOnSecrets', 'cleanupOnSessionDelete', 'debug',
+      'enableTextToFile', 'smartAutoNaming', 'warnOnSecrets', 'cleanupOnSessionDelete', 'releaseOldReads', 'debug',
     ];
 
     // A toggle row in DSH's own shape: the label and its hint stack on the left,
@@ -1475,6 +1484,7 @@ window.__ModuleLoader__.load({
         ['smartAutoNaming', 'smartAutoNamingHint'],
         ['warnOnSecrets', 'warnOnSecretsHint'],
         ['cleanupOnSessionDelete', 'cleanupOnSessionDeleteHint'],
+        ['releaseOldReads', 'releaseOldReadsHint'],
         ['debug', 'debugHint'],
       ];
       // Closed sets use DSH's segmented control; the hint follows the choice.

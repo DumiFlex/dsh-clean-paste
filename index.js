@@ -22,12 +22,15 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 
-import { buildNote, capReadValue, describeBrief, describeImage, describeText, lineCount, mentionedNames, stagedRelative } from './context.js';
+import { buildNote, capReadValue, describeBrief, describeImage, describeText, lineCount, mentionedNames, releasedReadText, stagedRelative } from './context.js';
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp|bmp)$/i;
 // Where DSH keeps files the user attached: DSH_HOME/attachments/v1/files/<2>/<sha256>/<name>
 const ATTACHED_FILE = /[\\/]attachments[\\/]v1[\\/]files[\\/][0-9a-f]{2}[\\/][0-9a-f]{64}[\\/][^\\/]+$/i;
 const MAX_DESCRIBED_BYTES = 20 * 1024 * 1024;
+// Rewriting history makes a local server process the prompt again from that point,
+// so old reads are only released when enough of them has piled up.
+const MIN_RELEASE_TOKENS = 1500;
 const OWNERS_FILE = '.owners.json'; // staged file -> session, for cleanup
 
 // schemastery resolution: this bundle is normally installed into a profile as a
@@ -84,6 +87,7 @@ export const Config = Schema
       maxPasteBytes: field(() => Schema.number().default(5 * 1024 * 1024).min(0)),
       readPageTokens: field(() => Schema.number().default(2000).min(0)),
       readPageScope: field(() => Schema.union([Schema.const('staged'), Schema.const('all')]).default('staged')),
+      releaseOldReads: field(() => Schema.boolean().default(true)),
       debug: field(() => Schema.boolean().default(false)),
     })
   : undefined;
@@ -180,6 +184,7 @@ export function apply(ctx, config) {
       maxPasteBytes: Math.max(0, Math.trunc(num(setting('maxPasteBytes', 5 * 1024 * 1024), 5 * 1024 * 1024))),
       readPageTokens: pageTokens(),
       readPageScope: setting('readPageScope', 'staged'),
+      releaseOldReads: setting('releaseOldReads', true),
       debug: setting('debug', false),
     };
   }
@@ -418,7 +423,7 @@ export function apply(ctx, config) {
 
   // `build` tells which copy of this file is live: the host caches the module
   // until DSH restarts, so an old number means the restart is still pending.
-  route('/config', 'GET', (_req, res) => send(res, 200, { build: 10, ...settings() }));
+  route('/config', 'GET', (_req, res) => send(res, 200, { build: 11, ...settings() }));
 
   // Can the session's model see images? DSH models declare `inputModalities`;
   // DSH itself refuses an image prompt on the same field. null = not declared.
@@ -578,7 +583,46 @@ export function apply(ctx, config) {
     };
   }
 
+  // ---- release reads the conversation has moved past ----
+  // Same protocol as DSH's own tool-result pruner: a price event, then a
+  // replacement that cites the original. The log keeps the original; only what
+  // the model is sent gets shorter. Reads of the previous turn stay, because the
+  // next question is often about them.
+  async function releaseOldReads(session, turn) {
+    const meter = ctx.get('tokenMeter');
+    if (!meter || !Number.isInteger(turn) || !session?.surface || typeof session.eventAt !== 'function') return;
+    const workspace = await resolveWorkspace({ sessionId: session });
+    const old = [];
+    let tokens = 0;
+    for (const seq of [...session.surface.nodes]) {
+      const event = session.eventAt(seq);
+      if (event?.type !== 'tool/result' || !(event.data.turn < turn - 1) || !event.data.meta?.path) continue;
+      const original = session.deriveEventMessage(event);
+      const block = original.content.length === 1 ? original.content[0] : null;
+      if (original.isError || block?.type !== 'text' || !block.text.startsWith('<path>')) continue;
+      const text = releasedReadText(event.data.meta, block.text);
+      if (!text || text.length >= block.text.length || !(await isPaged(workspace, event.data.meta.path))) continue;
+      const price = meter.estimateMessage(original);
+      tokens += price;
+      old.push({ seq, event, price, message: { ...original, content: [{ ...block, text }] } });
+    }
+    if (tokens < MIN_RELEASE_TOKENS) return;
+    for (const { seq, event, price, message } of old) {
+      session.append('compaction/prune', { shadowedRange: { start: seq, end: seq }, shadowedSeqs: [seq], shadowedTokenCount: price });
+      session.append('tool/result', { ...event.data, message }, { surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq }, sourceEventSeqs: [seq] });
+    }
+    if (setting('debug', false)) console.log(`[dsh-clean-paste] released ${old.length} old read(s), ~${tokens} tokens`);
+  }
+
   ctx.on('agent/pre-step', async (payload, next) => {
+    // Before next(), so DSH's own compaction already sees the smaller history.
+    if (setting('releaseOldReads', true) && payload?.messages?.some((m) => m?.source?.kind === 'user')) {
+      try {
+        await releaseOldReads(payload.agent?.session, payload.turn);
+      } catch (e) {
+        console.warn('[dsh-clean-paste] could not release old reads: ' + ((e && e.message) || e));
+      }
+    }
     const decision = await next();
     if (!decision || !Array.isArray(decision.messages) || !decision.messages.length) return decision;
     try {

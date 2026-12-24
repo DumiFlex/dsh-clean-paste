@@ -62,6 +62,8 @@
   "warnOnSecretsHint": "Show a warning when a paste looks like it holds a password, key or token.",
   "cleanupOnSessionDelete": "Remove files when a session is archived",
   "cleanupOnSessionDeleteHint": "Deletes only the files pasted in that session. A restored session will no longer find them.",
+  "releaseOldReads": "Shorten old reads",
+  "releaseOldReadsHint": "Two messages later, replace what the model read from these files with a one-line pointer. The chat still shows it.",
   "debug": "Debug logging",
   "debugHint": "Write extra lines to the browser console."
 }
