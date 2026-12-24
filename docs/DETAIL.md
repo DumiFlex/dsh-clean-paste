@@ -8,62 +8,72 @@ layer without breaking the others.
 
 | Layer | File | Responsibility |
 | --- | --- | --- |
-| Host entry | `index.js` | Config schema, web routes (the client↔host bridge), `agent/pre-step` note hook, session cleanup |
-| Client entry | `client.js` | Paste interception, rail tiles, undo/clear/convert invariants, panel viewer, settings card, scoped CSS |
+| Host entry | `index.js` | Config schema, web routes (the client↔host bridge), `agent/pre-step` note, `tools/post-execute` read paging, session cleanup |
+| Context | `context.js` | Note text, mention parsing, read paging (pure) |
+| Client entry | `client.js` | Paste guard, attachment bar, sidebar panel, draft rules, settings card |
 | Locale | `locale/en.json`, `locale/zh.json` | User-visible strings (see "Locale" below) |
 | Patch | `cordis.patch.yml` | Inserts the plugin row (`id: dsh-clean-paste`, `config: {}`) |
 
-## Seats and ownership
+## The attachment bar
 
-The composer's draft attachments are owned by **one** component: the rail.
+`conversation.input.attachments` is a `single` slot: one component draws the row.
+`DcpBar` registers at priority -1, finds DSH's own component with
+`ctx.slots.entries(slot)`, and renders it with a longer `attachments` list: the
+user's attachments plus one `{ kind: 'file' }` entry per staged paste (id prefix
+`dcp:`). `onRemoveAttachment` routes our ids to `ownerRemove`, all others to DSH.
 
-- Seat `conversation.input.attachments` (declared `{ kind: 'single', scope: 'session-maybe' }` by the host conversation package) is taken at **priority -1**, so the host's own `ComposerAttachments` row keeps rendering at the default priority and our row shadows it only when the host renders nothing; the slot registry throws on a second registration at an occupied priority, hence -1.
-- Fallback seat `conversation.input.dock` (order 10) renders the same tiles when the attachments seat is not live (`seatLive` gate in `DcpDock`); it is what shows tiles on the hero/empty composer, where the attachments seat is not mounted.
-- Both seats render the same component set, so remove/undo/clear/convert behave identically wherever the tiles appear.
+DSH's file card has no open action, so `DcpBar` marks our cards (found by their
+`title`, last match wins) with `data-dcp-open`. If DSH's component is ever missing,
+a plain list is drawn instead.
 
-Tile kinds and shapes:
+0.1 redrew the whole row itself, which broke under Claude Style and would have
+missed every DSH change. Do not go back to that.
 
-- `image` → square tile (78×78) with the preview surface; opens in place (host lightbox) — never routed to the panel.
-- `paste` (staged text) and host `file` attachments → row chip (`.dcp-tile-doc`, 34px): type badge + name; stats live in the panel.
+## Draft rules
 
-## Draft invariants (the ten-bug fixes)
+1. A card exists only while its `@` mention is in the draft.
+2. × removes card, mention and file, with undo for 30 seconds. Deleting the mention
+   by hand does the same.
+3. An EMPTY draft means sent or cleared, which look alike: the card goes at once, the
+   file stays, and the card returns if the mention does (`dcp:retired:<session>`).
+4. Saves in flight are awaited before a delete.
 
-1. **Single owner.** Tiles are derived from one draft store per session; the composer text never carries an `@` block for a staged file. Removing a tile deletes tile + staged file together; `ctrl+z` restores both; clearing the input empties tiles and staged files together.
-2. **Convert to inline** replaces the tile with its text at the caret in one atomic step (no mention bookkeeping left behind).
-3. **Undo strip** is per-removal and expires after 30s so a stale strip can never outlive the mistake.
-4. **In-flight saves** are tracked (`inFlight` map keyed by filename); remove awaits the save before deleting, so a file can never reappear.
+## Images
 
-## Image routing (`imageMode`)
+`GET /vision?session=` resolves the session's model (`agents.get(id).model.current()`,
+else the default model) and reads `llm.resolveModelInfo().inputModalities`, the field
+DSH itself checks before it accepts an image prompt. `null` = not declared.
 
-- `native` — the pasted image file is handed to DSH through the seat's `addFiles` (the host upload pipeline); it becomes a host attachment tile with preview and in-place opening.
-- `file-always` — staged as `img-<timestamp>.png` under `saveDir`; tile opens in the panel (read-only image preview).
-- `file-for-non-vision` — staged only when the bound model lacks vision support (host model capability probe), else `native`.
+## Sidebar
 
-## Panel viewer
+One tab type in DSH's right sidebar (`sidebarRightTabs`), one address per file.
+better-sidebar shows the same tabs, so it needs no code of its own. The tab reads
+session and file name from the address, which survives a reload.
 
-- Documents open read-only in the **right sidebar panel**: `ctx.sidebarRightTabs.register` when present (native face on both profiles of this install), `ctx.betterSidebar.registerTab` when better-sidebar is installed, otherwise a right-docked slide-over in `shell.overlay`.
-- Pasted text is the only editable surface: monospaced editor, line numbers, debounced autosave to the staged file, filename rename, stats, convert-to-inline, copy mention.
-- If the staged file was edited or removed since the message was sent, history cards open the same panel read-only.
+## Styling
 
-## Theming
-
-All colours come from DSH tokens read at runtime (`cv()` over `--dsw-alias-*` /
-`--dsh-claude-*`, with per-appearance fallbacks) and published as `--dcp-*`
-custom properties on the dock; tile tint and outline are `color-mix()` over the
-theme label token so they separate from the composer surface in light, dark and
-claude style without hardcoded hex. The fused rail strip (`--dcp-fuse-*`,
-`data-dcp-fused`) probes the composer surface geometry at runtime and degrades
-to unfused placement when the probe finds nothing.
+Only `--dsw-*` variables, no theme detection. One rule targets Claude Style: it draws
+its box around the cards only, so the status line needs different margins there.
 
 ## Host bridge
 
-`fs` is not `@Remote`, so the client reaches the filesystem through host
-`webServer` routes registered by `index.js`: `save`, `save-image`, `read`,
-`rename`, `delete`, `config`, `probe`. Workspace resolution order: session
-committed cwd → workspace reported by the client (absolute, existing) → service
-default. Staged files always travel to the model as a path reference
-(`@<saveDir>/<name>` plus a lines/size/first-lines note appended by the
-`agent/pre-step` hook); the payload is never inlined.
+`fs` is not `@Remote`, so the client reaches files through `webServer` routes in
+`index.js`: `config`, `save`, `save-image`, `read`, `rename`, `delete`, `vision`. Raw routes
+have no authentication, so each one calls `connection.requestRejection(req)`,
+the same check DSH applies to `/api`. Workspace order: session cwd → workspace
+reported by the client → service default.
+
+## Context saving
+
+- `agent/pre-step` appends ONE extra user message (`source.kind:
+  'dsh-clean-paste'`, `form: 'notice'`) describing the mentioned files. The
+  user's message is never modified. `content` is always a list of blocks.
+- `tools/post-execute` returns `{ kind: 'accept', value }` with fewer `lines` for
+  a `read` of a staged file; DSH re-renders it with its own "Use offset=N" footer.
+  Nested calls (`exec.parent`) stay whole: they feed a script, not the context.
+- `.owners.json` in the save folder maps file → session. Cleanup uses
+  `workspace/session-archived`. Never use `session/disposed`: it also fires when
+  DSH unloads a session or exits.
 
 ## Locale
 

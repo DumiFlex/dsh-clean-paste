@@ -440,3 +440,37 @@ Decisions where the plan/host were silent (documented fallbacks, no invented API
 
 ### 1p — panel seats cannot carry params (2026-12-13)
 `openResource(address, { params })` on the native right bar and `openTab(kind, …)` on better-sidebar both create the tab, but the pane body's `useTabInfo()` resolves with an EMPTY navigation on first mount (verified: same factory instance via an INST tag, `openPanel` logged, body stamped `openName: null, nav: null`). The pane body therefore renders as an empty paste sheet. Fix shipped: `openPanel` now opens every non-image tile in the right-docked overlay viewer (read-only for host attachments, editable for pasted text) instead of the native/better faces; the face registrations stay for a future host that passes params.
+
+## 2 — Findings from the 0.2.0 rework (2026-12-24)
+
+Read from the published sources of `@deepseek-ai/*` 0.2.2-rc.5. The npm packages
+include `src/` and `docs/`, so there is no need to scan `app.asar`.
+
+- **Message content is a list of blocks**, never a string. The 0.1 hook looked for
+  string fields, so it never added the note. (Its regex and path check would each
+  have stopped it as well.)
+- **`read` returns up to 2000 lines / 50 KB**, and DSH's own prompt tells the
+  model to read `@` paths. Without paging a staged paste comes back in full.
+- **Tool arguments cannot be rewritten** (`tools/pre-execute` only allows, denies
+  or asks); results can be replaced in `tools/post-execute`.
+- **ClipboardEvent has no modifier keys.** Ctrl+Shift+V needs the keydown.
+- **A mention needs a space after it.** Otherwise the file popup stays open and
+  Enter picks from it instead of sending.
+- **`session/disposed` is not a delete** (corrects 1i). Sessions are only ever
+  archived: `workspace/session-archived`.
+- **Raw `webServer` routes are unauthenticated.** Use `connection.requestRejection`.
+- **Section 1p (panel seats cannot carry params) did not reproduce** on a clean
+  profile: every tile now has its own address and opens with its own content.
+
+## 3 — Findings from the 0.3.0 UI rework (2026-12-24)
+
+- **DSH's own bar can be reused**: `ctx.slots.entries('conversation.input.attachments')`
+  returns the registered entries with `component` and `inject` (corrects 1n, which
+  redrew the row).
+- **Vision capability is available** (corrects 1p): `inputModalities` from
+  `llm.resolveModelInfo(provider, model)`.
+- **Files attached through DSH** reach the model as "read that path"
+  (`DSH_HOME/attachments/v1/files/<2>/<sha256>/<name>`), so they need paging too.
+- **Claude Style** restyles DSH's component by its class names and redefines `--dsw-*`.
+  Reusing both is the whole integration.
+- **better-sidebar 0.36** hosts DSH's native sidebar tabs; no separate registration.

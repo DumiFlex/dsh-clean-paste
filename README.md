@@ -1,43 +1,47 @@
 # dsh-clean-paste
 
-Turns large clipboard pastes into workspace files and shows them as tiles in
-DeepSeek Harness's own composer attachment rail. The staged file is the only
-thing the model receives: the composer carries a `@<saveDir>/<name>` reference
-plus a one-line note (lines, size, first lines) appended by the `agent/pre-step`
-hook — the pasted payload is never inlined into the prompt.
+Keeps large pastes out of the model's context in DeepSeek Harness. A big paste is
+saved as a file in your workspace and shown as a tile above the message box; the
+message carries only a short `@.dsh/pastes/<name>` mention. Made for local models
+with small context windows.
+
+## How it saves context
+
+1. **The paste is not in your message.** Only the mention is.
+2. **The model gets a short description instead**: size, first lines, and line
+   numbers of headings or errors. For logs it also gets the most common lines with
+   counts and the unusual ones. With many files the descriptions get shorter.
+3. **Reading is paged.** DSH's `read` tool normally returns up to 50 KB at once, so
+   a model that just opens the file would load it all. Reads now return about
+   `readPageTokens` tokens, and the model can ask for the next part.
+
+Points 2 and 3 also cover large text files you attach with DSH's own + button or by
+drag and drop.
+
+Measured with a 98 KB log and a test model that simply reads the file: the
+follow-up request shrank from about 58,000 to 12,000 characters (system prompt not
+counted).
+
+It saves nothing when the task needs the whole text ("translate all of this").
+Paste with Ctrl/Cmd+Shift+V in that case. Shell commands such as `cat` are not
+paged.
 
 ## Behaviour
 
-- **Paste interception** — one delegated capture-phase `paste` listener per
-  composer (main and sidebar). A text paste becomes a tile only above
-  `charThreshold` OR `lineThreshold`; Ctrl/Cmd+Shift+V pastes plain text inline
-  and is never touched. Pastes into non-composer inputs are ignored.
-- **Rail tiles** — DSH's `conversation.input.attachments` seat owns the row
-  (our registration sits below the host's own row via a negative priority, so
-  host attachments and staged files render in ONE row). Corner × removes, the
-  pencil converts a pasted text tile back to inline text, undo and clear are
-  wired to the same single owner, so nothing desynchronises.
-- **Two shapes** — while no preview-bearing attachment (image) is in the rail
-  every tile is a compact chip (26px row); the moment an image joins, the whole
-  rail animates to square cards so previews have room. Geometry is measured,
-  not assumed.
-- **Images** — bmp/tiff/webp are normalised to PNG offscreen. `imageMode`
-  decides: `native` keeps the image in the message (DSH's own path),
-  `file-always` writes `img-<timestamp>.png` into the save folder,
-  `file-for-non-vision` stages like `file-always` (DSH does not document model
-  vision capability, so detection is not possible yet).
-- **Viewer panel** — right-docked slide-over (the native panel /
-  better-sidebar registry when one is installed): editable filename, line and
-  byte stats, monospaced editor with line numbers and debounced save, image
-  preview, convert-to-inline, copy-mention, close and remove. Pasted text is
-  editable; documents open read-only.
-- **Themes** — every colour is read from DSH's own tokens at runtime
-  (`--dsw-alias-*`, `--dsh-claude-*`) with measured fallbacks; nothing is
-  hardcoded, so base dark/light and `dsh-claude-style` all read correctly. All
-  CSS is scoped under `.dcp-`.
-- **Settings** — the Plugins page row card, built from DSH's own
-  `dsh-client-ui-primitives` (switches, segmented control, numeric and text
-  fields, workspace directory chooser).
+- **Pasting**: a text paste above `charThreshold` or `lineThreshold` becomes a
+  card in DSH's attachment bar. Ctrl/Cmd+Shift+V always pastes text.
+- **The line above the cards** shows the tokens saved, warns about possible
+  passwords or keys, and offers "Insert as text" and "Undo remove" (30 seconds).
+- **Click a card** to open it in the right sidebar: edit, rename, copy the mention,
+  insert as text, or remove.
+- **After sending** the card disappears and the file stays, because the sent message
+  points at it. Deleting the mention from a draft removes card and file.
+- **Images**: on Automatic, a pasted image is attached if the current model can view
+  images and saved as a file if not. A model that does not declare this gets the
+  image attached.
+- **Looks**: cards, buttons and colours are DSH's own, so skins such as
+  `dsh-claude-style` apply to them. The sidebar tab also works inside
+  `dsh-better-sidebar`.
 
 ## Settings (Plugins → Clean paste)
 
@@ -47,23 +51,27 @@ hook — the pasted payload is never inlined into the prompt.
 | `charThreshold` | `1500` | characters above which a text paste becomes a file |
 | `lineThreshold` | `30` | lines above which a text paste becomes a file |
 | `smartAutoNaming` | `true` | name files from the first heading / detected language |
-| `imageMode` | `native` | `native` \| `file-always` \| `file-for-non-vision` |
+| `imageMode` | `file-for-non-vision` | pasted images: `file-for-non-vision` = Automatic, `native` = always attach, `file-always` = always a file |
 | `saveDir` | `.dsh/pastes` | workspace-relative staging folder (absolute allowed inside the workspace) |
 | `warnOnSecrets` | `true` | badge pastes that look like they hold a key or token |
-| `cleanupOnSessionDelete` | `false` | delete staged files when their session is removed |
+| `cleanupOnSessionDelete` | `false` | delete a session's own pasted files when it is archived |
+| `readPageTokens` | `2000` | most tokens per read; lower it for small context windows, `0` = no limit |
+| `readPageScope` | `staged` | limit reads of `staged` (pasted and attached files) or `all` files |
 | `maxPasteBytes` | `5242880` | larger pastes stay inline with a notice |
-| `debug` | `false` | extra lines in the host log |
+| `debug` | `false` | extra lines in the browser console |
 
 ## Layout
 
 ```
 dsh-clean-paste/
-  index.js          host entry: Config schema + webServer routes
-  client.js         browser module: rail, tiles, viewer, settings card
+  index.js          host entry: Config schema, web routes, agent and tool hooks
+  context.js        the note for the model and the read paging (pure functions)
+  client.js         browser module: attachment bar, sidebar panel, settings card
   cordis.patch.yml  bundle patch row
   package.json      dsh.bundle.patch + dsh.client (platform web)
   sync-locale.mjs   regenerates locale/*.json from the embedded dictionaries
   locale/           generated mirrors (en, zh) — run sync-locale.mjs
+  test/             host tests: npm test
   docs/             DETAIL.md (architecture), VERIFICATION.md (checklist)
   NOTES.md          phase findings and host-API lessons
 ```
