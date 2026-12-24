@@ -20,6 +20,8 @@
   "tooLarge": "粘贴超出大小限制，已作为文本插入。",
   "stageFailed": "无法将粘贴保存为文件，已作为文本插入。",
   "imageFailed": "无法将图片保存为文件。",
+  "imageBlocked": "当前模型无法查看图片。",
+  "imageSave": "存为文件",
   "imageAsFile": "当前模型无法查看图片，图片已保存为文件。",
   "summary": "把大块粘贴转成工作区文件，用提及引用。",
   "unavailable": "宿主当前没有提供这些设置。",

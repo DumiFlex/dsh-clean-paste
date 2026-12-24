@@ -53,9 +53,9 @@ session and file name from the address, which survives a reload.
 ## Styling
 
 Only `--dsw-*` variables, no theme detection. Two rules target Claude Style: it draws
-its box around the cards only, so the status line needs different margins; and it keeps
-the row 140px high for image previews, which `data-dcp-files-only` switches off when
-there is no image.
+its box around the cards only, so the status line needs different margins; and it shows
+images at 140px and keeps the row that high, which is set back to 64px, the height of a
+file card.
 
 ## Host bridge
 

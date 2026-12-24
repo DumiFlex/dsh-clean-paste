@@ -57,9 +57,11 @@ window.__ModuleLoader__.load({
     const CSS = [
       // Bar: the clickable cards are DSH's own, this only adds the affordance.
       '.dcp-bar{display:contents}',
-      // Claude Style keeps this row 140px high for image previews, which leaves a
-      // gap around 64px file cards. Without an image the row may shrink.
-      'body[data-dsh-claude-style] .dcp-bar[data-dcp-files-only] [data-dsh-claude-part=attachment-rail]{min-height:0!important}',
+      // Claude Style shows images at 140px and keeps the row that high even without
+      // one. Use the height of the file cards (64px); the width stays Claude Style's.
+      'body[data-dsh-claude-style] .dcp-bar [data-dsh-claude-part=attachment-rail]{min-height:0!important}',
+      'body[data-dsh-claude-style] .dcp-bar [data-dsh-claude-part=attachment-item]:has(>[data-dsh-claude-part=attachment-image-item]){box-sizing:border-box!important;height:64px!important;min-height:0!important}',
+      'body[data-dsh-claude-style] .dcp-bar :is([data-dsh-claude-part=attachment-image-item],[data-dsh-claude-part=attachment-thumbnail]){box-sizing:border-box!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important}',
       '[data-dcp-open]{cursor:pointer}',
       '[data-dcp-open]:hover{background:var(--dsw-alias-interactive-bg-hover)}',
       '[data-dcp-open]:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
@@ -205,6 +207,7 @@ window.__ModuleLoader__.load({
         tooLarge: 'That paste is over the size limit, so it was inserted as text.',
         stageFailed: 'The paste could not be saved as a file, so it was inserted as text.',
         imageFailed: 'The image could not be saved as a file.',
+        imageBlocked: 'This model cannot view images.', imageSave: 'Save as file',
         imageAsFile: 'This model cannot view images, so the image was saved as a file.',
       },
       zh: {
@@ -218,6 +221,7 @@ window.__ModuleLoader__.load({
         tooLarge: '粘贴超出大小限制，已作为文本插入。',
         stageFailed: '无法将粘贴保存为文件，已作为文本插入。',
         imageFailed: '无法将图片保存为文件。',
+        imageBlocked: '当前模型无法查看图片。', imageSave: '存为文件',
         imageAsFile: '当前模型无法查看图片，图片已保存为文件。',
       },
     };
@@ -431,7 +435,7 @@ window.__ModuleLoader__.load({
             const tail = after === '' || after.slice(0, 1) === '\n' ? '' : '\n';
             const inserted = lead + mentions.join('\n') + tail;
             setDraftText(sid, before + inserted + after);
-            restoreComposerCaret(composerEl, caret.start + inserted.length);
+            restoreComposerCaret(composerEl, before + inserted);
           }
         } else {
           for (const m of mentions) insertIntoComposer(m, findComposerEl(sid));
@@ -454,12 +458,12 @@ window.__ModuleLoader__.load({
         const mention = mentionFor(tile.rel);
         const composerEl = findComposerEl(sid);
         const draft = getDraftText(sid);
-        let caretAt = -1;
+        let beforeCaret = null;
         if (draft !== null) {
           const res = removeMentionFromText(draft, mention);
           if (res.found) {
             setDraftText(sid, res.text.slice(0, res.pos) + text + res.text.slice(res.pos));
-            caretAt = res.pos + text.length;
+            beforeCaret = res.text.slice(0, res.pos) + text;
           } else {
             insertAtComposer(composerEl, (ownerController(sid) || {}).setDraft, draft, text);
           }
@@ -467,7 +471,7 @@ window.__ModuleLoader__.load({
           insertIntoComposer(text, composerEl);
           if (SETTINGS.debug) console.warn('[dcp] convert without a draft controller; the mention stays in the draft');
         }
-        if (caretAt >= 0) restoreComposerCaret(composerEl, caretAt);
+        if (beforeCaret !== null) restoreComposerCaret(composerEl, beforeCaret);
         await removeFile(sid, tile.name);
         ownerDropTiles(sid, [tile.name]);
       } finally { owner.busy--; }
@@ -884,6 +888,28 @@ window.__ModuleLoader__.load({
         if (tile) { e.preventDefault(); openPanel(tile, sid); }
       };
 
+      // Pasted images are routed before they get here. Images added with DSH's +
+      // button or by dropping are not, and DSH refuses to send them to a model
+      // that cannot view images. Offer the way out instead of leaving them stuck;
+      // not automatic, because switching the model is just as valid. The check
+      // repeats while images are present, to follow a model switch.
+      const images = hostAttachments.filter((a) => a.kind === 'image');
+      const hasImages = images.length > 0;
+      const [blind, setBlind] = useState(false);
+      useEffect(() => {
+        if (!hasImages) { setBlind(false); return undefined; }
+        let alive = true;
+        const check = () => api('GET', '/vision?session=' + encodeURIComponent(sid)).then((r) => { if (alive) setBlind(r.image === false); }, () => {});
+        check();
+        const id = setInterval(check, 3000);
+        return () => { alive = false; clearInterval(id); };
+      }, [hasImages, sid]);
+      const saveImages = async () => {
+        for (const a of images) {
+          try { await ownerAddTile(sid, await stageImageFile(a.file, sid)); props.onRemoveAttachment(a.id); } catch { showNotice(sid, copy('imageFailed')); return; }
+        }
+      };
+
       const Host = entry && entry.component;
       const tokens = tiles.reduce((n, c) => n + (c.tokens || 0), 0);
       const texts = tiles.filter((c) => tileKindOf(c) === 'paste');
@@ -892,12 +918,13 @@ window.__ModuleLoader__.load({
       const notice = noticeFor(sid);
       return h('div', {
         ref: rootRef, className: 'dcp-bar', onClick: openFrom,
-        'data-dcp-files-only': attachments.every((a) => a.kind === 'file') ? '' : undefined,
         onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') openFrom(e); },
       },
         // Above the cards: Claude Style slides the input over the row's lower edge.
-        tokens || secret || undo || notice ? h('div', { className: 'dcp-status', role: 'status' },
+        tokens || secret || undo || notice || blind ? h('div', { className: 'dcp-status', role: 'status' },
           notice ? h('span', null, notice) : null,
+          blind ? h('span', { className: 'dcp-status-warn' }, t('imageBlocked')) : null,
+          blind ? h('button', { type: 'button', className: 'dcp-link', onClick: saveImages }, t('imageSave')) : null,
           tokens ? h('span', null, t('keptOut', { n: fmtTokens(tokens) })) : null,
           secret ? h('span', { className: 'dcp-status-warn' }, t('secretWarning', { name: secret.name })) : null,
           texts.length === 1 ? h('button', { type: 'button', className: 'dcp-link', onClick: () => ownerConvert(texts[0], sid) }, t('insertInline')) : null,
@@ -1056,7 +1083,14 @@ window.__ModuleLoader__.load({
       } catch { return null; }
     }
 
-    function restoreComposerCaret(composerEl, offset) {
+    // Puts the caret after `textBefore`. The editor renders line breaks as blocks,
+    // not characters, so they are left out of the count; counting them put the caret
+    // inside the next mention. Only the latest request may move the caret.
+    let caretRequest = 0;
+    function restoreComposerCaret(composerEl, textBefore) {
+      if (!composerEl) return;
+      const request = ++caretRequest;
+      const offset = textBefore.replace(/\n/g, '').length;
       // The host re-renders the draft asynchronously, so a single rAF can walk a
       // stale DOM: the inserted text is not there yet, the walk finds no target
       // and the caret is left wherever the last click left it (measured: a
@@ -1064,6 +1098,7 @@ window.__ModuleLoader__.load({
       // start). Walk again on following frames until the target exists.
       let tries = 0;
       const place = () => {
+        if (request !== caretRequest) return;
         try {
           const walker = document.createTreeWalker(composerEl, NodeFilter.SHOW_TEXT);
           let seen = 0, target = null, targetOffset = 0;
@@ -1115,14 +1150,19 @@ window.__ModuleLoader__.load({
       // would insert the text a SECOND time at the live selection (observed:
       // duplicated / concatenated mentions after rapid pastes). setDraft is the
       // documented official path and reliably re-renders the composer.
-      if (caret === null) { setDraft(base === '' ? text : base + '\n' + text); return true; }
+      if (caret === null) {
+        const next = base === '' ? text : base + '\n' + text;
+        setDraft(next);
+        restoreComposerCaret(composerEl, next);
+        return true;
+      }
       const before = base.slice(0, caret.start);
       const after = base.slice(caret.end);
       const lead = before === '' || before.slice(-1) === '\n' ? '' : '\n';
       const tail = after === '' || after.slice(0, 1) === '\n' ? '' : '\n';
       const inserted = lead + text + tail;
       setDraft(before + inserted + after);
-      restoreComposerCaret(composerEl, caret.start + inserted.length);
+      restoreComposerCaret(composerEl, before + inserted);
       return true;
     }
 

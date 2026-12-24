@@ -44,6 +44,8 @@ paged.
 - **Images**: on Automatic, a pasted image is attached if the current model can view
   images and saved as a file if not. A model that does not declare this gets the
   image attached.
+  Images added with + or dropped in are attached; if the model cannot view them, a
+  "Save as file" link appears.
 - **Looks**: cards, buttons and colours are DSH's own, so skins such as
   `dsh-claude-style` apply to them. The sidebar tab also works inside
   `dsh-better-sidebar`.

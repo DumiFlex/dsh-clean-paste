@@ -20,6 +20,8 @@
   "tooLarge": "That paste is over the size limit, so it was inserted as text.",
   "stageFailed": "The paste could not be saved as a file, so it was inserted as text.",
   "imageFailed": "The image could not be saved as a file.",
+  "imageBlocked": "This model cannot view images.",
+  "imageSave": "Save as file",
   "imageAsFile": "This model cannot view images, so the image was saved as a file.",
   "summary": "Turn large pastes into workspace files, referenced by mention.",
   "unavailable": "The host does not serve these settings right now.",
