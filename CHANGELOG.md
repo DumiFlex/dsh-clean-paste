@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+
+- A new README that shows what the plugin does, with pictures from before and after.
+
 ## 0.4.1 — 2026-12-24
 
 - Under dsh-claude-style, images are as high as the file cards (64px instead of 140px)
