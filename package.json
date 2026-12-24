@@ -41,7 +41,9 @@
     "access": "public"
   },
   "scripts": {
+    "lint": "node --check index.js && node --check context.js && node --check client.js && node --check sync-locale.mjs && node --check tools/release.mjs",
     "test": "node --test",
+    "release": "node tools/release.mjs",
     "locale": "node sync-locale.mjs",
     "prepublishOnly": "npm run locale && npm test"
   },
