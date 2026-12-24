@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.4.2 — 2026-12-24
 
 - A new README that shows what the plugin does, with pictures from before and after.
 
