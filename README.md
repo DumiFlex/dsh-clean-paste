@@ -94,12 +94,9 @@ dsh plugin --profile desktop add dsh-clean-paste
 Or in DSH: Plugins → Add plugin → `dsh-clean-paste`. Restart DSH afterwards. Needs
 DSH 0.2.2-rc.5 or newer. For a local checkout, use its folder instead of the name.
 
-## Release a new version
+## Working on it
 
-```
-npm version patch      # or minor / major; also creates the git tag
-npm publish            # runs the tests first
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for branches, checks and releases.
 
 ## Docs
 
