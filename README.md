@@ -1,106 +1,134 @@
-# dsh-clean-paste
+<div align="center">
 
-Keeps large pastes out of the model's context in DeepSeek Harness. A big paste is
-saved as a file in your workspace and shown as a tile above the message box; the
-message carries only a short `@.dsh/pastes/<name>` mention. Made for local models
-with small context windows.
+<img src="https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/icon.svg" width="72" alt="">
 
-## How it saves context
+# Clean Paste
 
-1. **The paste is not in your message.** Only the mention is.
-2. **The model gets a short description instead**: size, first lines, and line
-   numbers of headings or errors. For logs it also gets the most common lines with
-   counts and the unusual ones. With many files the descriptions get shorter.
-3. **Reading is paged.** DSH's `read` tool normally returns up to 50 KB at once, so
-   a model that just opens the file would load it all. Reads now return about
-   `readPageTokens` tokens, and the model can ask for the next part.
+**Paste a huge log into DeepSeek Harness without filling up the model's memory.**
 
-4. **Old reads are shortened.** Two messages later, what the model read from these
-   files becomes a one-line pointer. The chat still shows it, and the model can read
-   it again. This happens only once about 1,500 tokens can be freed, because a local
-   server has to process the prompt again from that point.
+[![npm](https://img.shields.io/npm/v/dsh-clean-paste)](https://www.npmjs.com/package/dsh-clean-paste)
+[![CI](https://github.com/DumiFlex/dsh-clean-paste/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DumiFlex/dsh-clean-paste/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DumiFlex/dsh-clean-paste/blob/main/LICENSE)
 
-Points 2 to 4 also cover large text files you attach with DSH's own + button or by
-drag and drop.
+</div>
 
-Measured with a 98 KB log and a test model that simply reads the file: the
-follow-up request shrank from about 58,000 to 12,000 characters (system prompt not
-counted).
+A model can only keep a limited amount of text in mind, its *context window*. When you paste a 900-line log, all of it goes in there and is sent again with every message that follows. A local model with a small window gets slow, forgets the start of the chat, or runs out of space.
 
-It saves nothing when the task needs the whole text ("translate all of this").
-Paste with Ctrl/Cmd+Shift+V in that case. Shell commands such as `cat` are not
-paged.
+Clean Paste is a plugin for [DeepSeek Harness](https://www.npmjs.com/package/@deepseek-ai/dsh) (DSH). It saves a big paste as a file in your workspace and tells the model what is in it. The model then looks up only the lines it needs.
 
-## Behaviour
+## Before and after
 
-- **Pasting**: a text paste above `charThreshold` or `lineThreshold` becomes a
-  card in DSH's attachment bar. Ctrl/Cmd+Shift+V always pastes text.
-- **The line above the cards** shows the tokens saved, warns about possible
-  passwords or keys, and offers "Insert as text" and "Undo remove" (30 seconds).
-- **Click a card** to open it in the right sidebar: edit, rename, copy the mention,
-  insert as text, or remove.
-- **After sending** the card disappears and the file stays, because the sent message
-  points at it. Deleting the mention from a draft removes card and file.
-- **Images**: on Automatic, a pasted image is attached if the current model can view
-  images and saved as a file if not. A model that does not declare this gets the
-  image attached.
-  Images added with + or dropped in are attached; if the model cannot view them, a
-  "Save as file" link appears.
-- **Looks**: cards, buttons and colours are DSH's own, so skins such as
-  `dsh-claude-style` apply to them. The sidebar tab also works inside
-  `dsh-better-sidebar`.
+The same question about the same 900-line log.
 
-## Settings (Plugins → Clean paste)
+| Without Clean Paste | With Clean Paste |
+| --- | --- |
+| ![The message box is full of log lines and the question has scrolled out of view](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/before-paste.png) | ![The log is one file card above the question, with a line saying that about 21K tokens were saved](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/after-paste.png) |
+| The log floods the message box and your question is gone from view. | The log is a card, and you can still read your question. |
+| ![After the answer, 49% of the context window is used](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/before-answer.png) | ![After the same answer, 20% of the context window is used](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/after-answer.png) |
+| One question in, **49%** of the context window is used (bottom right). | The same answer, with **20%** used. |
 
-| Key | Default | Meaning |
+Most of those 20% are DSH's own instructions and tools, which are there in every chat.
+
+<details>
+<summary>How this was measured</summary>
+
+DSH 0.3.0-rc.4 with a 65,536-token window, once without plugins and once with Clean Paste 0.4.1. A test model with scripted replies stood in for a real one, so both sides give the same answer. With the plugin it searched the log once and read 50 lines. Tokens are estimated at 4 characters each.
+
+| Size of the request | Without | With |
 | --- | --- | --- |
-| `enableTextToFile` | `true` | convert large text pastes to files; off keeps everything inline |
-| `charThreshold` | `1500` | characters above which a text paste becomes a file |
-| `lineThreshold` | `30` | lines above which a text paste becomes a file |
-| `smartAutoNaming` | `true` | name files from the first heading / detected language |
-| `imageMode` | `file-for-non-vision` | pasted images: `file-for-non-vision` = Automatic, `native` = always attach, `file-always` = always a file |
-| `saveDir` | `.dsh/pastes` | workspace-relative staging folder (absolute allowed inside the workspace) |
-| `warnOnSecrets` | `true` | badge pastes that look like they hold a key or token |
-| `cleanupOnSessionDelete` | `false` | delete a session's own pasted files when it is archived |
-| `readPageTokens` | `2000` | most tokens per read; lower it for small context windows, `0` = no limit |
-| `readPageScope` | `staged` | limit reads of `staged` (pasted and attached files) or `all` files |
-| `releaseOldReads` | `true` | two messages later, replace what the model read from these files with a one-line pointer |
-| `maxPasteBytes` | `5242880` | larger pastes stay inline with a notice |
-| `debug` | `false` | extra lines in the browser console |
+| First question | 32,300 tokens | 11,300 tokens |
+| Fourth question | 32,500 tokens | 13,000 tokens |
 
-## Layout
+Looking things up takes extra steps. For the first answer the model made three requests instead of one, 35,500 tokens together, so that answer isn't cheaper. You gain the free space in the window, and every later message is smaller.
 
-```
-dsh-clean-paste/
-  index.js          host entry: Config schema, web routes, agent and tool hooks
-  context.js        the note for the model and the read paging (pure functions)
-  client.js         browser module: attachment bar, sidebar panel, settings card
-  cordis.patch.yml  bundle patch row
-  package.json      dsh.bundle.patch + dsh.client (platform web)
-  sync-locale.mjs   regenerates locale/*.json from the embedded dictionaries
-  locale/           generated mirrors (en, zh) — run sync-locale.mjs
-  test/             host tests: npm test
-  docs/             DETAIL.md (architecture), VERIFICATION.md (checklist)
-  NOTES.md          phase findings and host-API lessons
-```
+</details>
 
 ## Install
+
+In DSH, open **Plugins → Add plugin** and enter `dsh-clean-paste`. Or in a terminal:
 
 ```
 dsh plugin --profile web     add dsh-clean-paste
 dsh plugin --profile desktop add dsh-clean-paste
 ```
 
-Or in DSH: Plugins → Add plugin → `dsh-clean-paste`. Restart DSH afterwards. Needs
-DSH 0.2.2-rc.5 or newer. For a local checkout, use its folder instead of the name.
+Restart DSH afterwards. You need DSH 0.2.2-rc.5 or newer.
+
+Then paste as usual. Text over 1,500 characters or 30 lines becomes a card, anything shorter stays text.
+
+## When it helps
+
+- **Logs and stack traces.** The model gets the line numbers of the errors and the lines that stand out, so it knows where to look.
+- **Long files and documents** you only have a question about.
+- **Local models** with a small context window, or a slow computer that has to read every token.
+- **Long chats**, because the paste isn't sent again with each message.
+
+It saves nothing when the model needs the whole text, for example to translate it. Paste with <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> then, which always pastes plain text.
+
+## What the model sees
+
+Your message carries a short mention, `@.dsh/pastes/PoolTimeoutError.log`. Next to it the model gets a description of the file. This is the one from the pictures, shortened:
+
+```
+.dsh/pastes/PoolTimeoutError.log — 900 lines, 82.8 KB, ~21208 tokens
+Error lines:
+640: 2026-12-24 08:23:36.389 ERROR [checkout] order 58213 failed: PoolTimeoutError: …
+Repeated lines (3 shapes, numbers as #):
+321× #-#-# #:#:# INFO  [http] GET /api/cart # #ms request=# ip=#
+Unusual lines (first 5 of 7):
+598: 2026-12-24 08:22:52.653 INFO  [jobs] export-orders started, opening one connection per customer
+612: 2026-12-24 08:23:07.773 WARN  [pool] waiting for a free connection, 20 of 20 in use
+```
+
+Two more things keep the text out:
+
+- **Reading in small parts.** One read returns about 2,000 tokens, and the model can ask for more. Without this, a model that simply opens the file would load up to 50 KB at once.
+- **Old reads are shortened.** Two messages later, what the model read from the file becomes a one-line pointer. You still see it in the chat, and the model can read it again.
+
+Both also work for large text files you attach with DSH's + button or by dragging them in. Shell commands such as `cat` are not limited.
+
+## Working with your pastes
+
+![A pasted log opened in the sidebar, with buttons to insert it as text, copy the mention or remove it](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/sidebar.png)
+
+- **Click a card** to open the paste in the sidebar. There you can edit it, rename it, copy its mention, put it back as text or remove it.
+- **Changed your mind?** "Insert as text" above the cards puts the paste back into the message. After removing a card you have 30 seconds to undo it.
+- **Passwords and keys.** You get a warning when a paste looks like it contains one.
+- **After sending**, the card goes away and the file stays in `.dsh/pastes`, because your message points at it. The folder is added to `.gitignore`.
+- **Images.** A pasted image is attached if the model can view images and saved as a file if it can't.
+- **Themes.** Cards and colours are DSH's own, so skins such as `dsh-claude-style` apply to them. The sidebar also works inside `dsh-better-sidebar`.
+
+## Settings
+
+You find them under **Plugins → dsh-clean-paste**.
+
+![The settings page of the plugin](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/settings.png)
+
+If your model has a very small window, lower **Tokens per read** first.
+
+<details>
+<summary>All settings</summary>
+
+| Setting | Key | Default | What it does |
+| --- | --- | --- | --- |
+| Convert large pastes to files | `enableTextToFile` | on | Off keeps every paste as text |
+| Character threshold | `charThreshold` | `1500` | A paste with more characters becomes a file |
+| Line threshold | `lineThreshold` | `30` | A paste with more lines becomes a file |
+| Smart file names | `smartAutoNaming` | on | Names the file after its first heading or detected language |
+| Warn on secrets | `warnOnSecrets` | on | Warns when a paste looks like it holds a password, key or token |
+| Pasted images | `imageMode` | Automatic (`file-for-non-vision`) | Automatic, always attach (`native`) or always save as a file (`file-always`) |
+| Tokens per read | `readPageTokens` | `2000` | The most the model gets from one read, `0` for no limit |
+| Limit reads of | `readPageScope` | Pasted and attached files (`staged`) | Or every file (`all`) |
+| Shorten old reads | `releaseOldReads` | on | Replaces what was read two messages ago with a one-line pointer, once about 1,500 tokens can be freed |
+| Save directory | `saveDir` | `.dsh/pastes` | Where the files go, inside the workspace |
+| Maximum paste size (bytes) | `maxPasteBytes` | `5242880` | Larger pastes stay text, with a notice |
+| Remove files when a session is archived | `cleanupOnSessionDelete` | off | Deletes only the files pasted in that session |
+| Debug logging | `debug` | off | Extra lines in the browser console |
+
+</details>
 
 ## Working on it
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for branches, checks and releases.
+[CONTRIBUTING.md](https://github.com/DumiFlex/dsh-clean-paste/blob/main/CONTRIBUTING.md) covers branches, checks and releases, and [docs/DETAIL.md](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/DETAIL.md) how the plugin is built. What is new in each version is in the [changelog](https://github.com/DumiFlex/dsh-clean-paste/blob/main/CHANGELOG.md).
 
-## Docs
-
-- `docs/DETAIL.md` — architecture, seats, host bridge, locale.
-- `docs/VERIFICATION.md` — the ten reported bugs and the live checklist.
-- `NOTES.md` — what was found about the host while building (slots, services,
-  asar quirks) so the next change does not re-derive it.
+MIT licensed.
