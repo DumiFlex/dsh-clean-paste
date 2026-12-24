@@ -1,6 +1,6 @@
 {
   "name": "dsh-clean-paste",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "DeepSeek Harness plugin that keeps large pastes, logs and attached files out of the model's context. Made for local models.",
   "keywords": [
