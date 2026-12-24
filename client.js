@@ -190,6 +190,7 @@ window.__ModuleLoader__.load({
       drafts: new Map(),       // normSid -> latest draft seen from the guard
       seen: new Map(),         // normSid -> Set of tile names whose mention was in the draft
       undoStacks: new Map(),   // normSid -> undo entry[] (in-memory; undo does not survive a reload)
+      removed: new Map(),      // normSid -> [{ tile, content }], the last removed files
       addFiles: new Map(),     // normSid -> DSH's onAddFiles(files, dirs), published by the bar
       busy: 0,
     };
@@ -359,12 +360,14 @@ window.__ModuleLoader__.load({
       if (!content) return null;
       try {
         if (typeof content.text === 'string') {
-          const r = await api('POST', '/save', { sessionId: sid, text: content.text, name: tile.name, overwrite: true });
+          // Another paste may have taken the name since: without `overwrite` the
+          // host picks a free one. Only an emptied file needs it, to be saved at all.
+          const r = await api('POST', '/save', { sessionId: sid, text: content.text, name: tile.name, overwrite: content.text === '' });
           if (!r.ok) return null;
           return {
             name: r.filename, rel: r.rel, bytes: r.bytes, lines: r.lines,
             mime: tile.mime || 'text/plain', secret: !!tile.secret, preview: tile.preview || '',
-            kind: TILE_KINDS.paste,
+            kind: TILE_KINDS.paste, tokens: estimateTokens(content.text),
           };
         }
         if (typeof content.dataBase64 === 'string') {
@@ -374,6 +377,37 @@ window.__ModuleLoader__.load({
         }
       } catch {}
       return null;
+    }
+
+    // Ctrl+Z in the editor (or retyping the last letter) can bring back a mention
+    // whose file is gone. The last removed files stay in memory for that, longer
+    // than the undo link is shown.
+    const REMOVED_MAX = 20;
+    function rememberRemoved(sid, tile, content) {
+      if (!content) return;
+      const k = normSid(sid);
+      const list = (owner.removed.get(k) || []).filter((e) => e.tile.name !== tile.name);
+      owner.removed.set(k, list.concat({ tile, content }).slice(-REMOVED_MAX));
+    }
+    function forgetRemoved(sid, name) {
+      const k = normSid(sid);
+      owner.removed.set(k, (owner.removed.get(k) || []).filter((e) => e.tile.name !== name));
+      const undo = (owner.undoStacks.get(k) || []).filter((e) => e.tile.name !== name || (clearTimeout(e.undoTimer), false));
+      if (undo.length) owner.undoStacks.set(k, undo); else owner.undoStacks.delete(k);
+    }
+    async function restoreMentioned(sid, entry) {
+      owner.busy++;
+      const k = normSid(sid);
+      owner.removed.set(k, (owner.removed.get(k) || []).filter((e) => e !== entry)); // one try
+      try {
+        const rec = await restageContent(sid, entry.tile, entry.content);
+        if (!rec) return;
+        if (rec.name !== entry.tile.name) { await removeFile(sid, rec.name); return; } // the name belongs to a newer file
+        forgetRemoved(sid, rec.name);
+        const cards = loadCards(sid);
+        if (!cards.some((c) => c.name === rec.name)) persistCards(sid, cards.concat(rec));
+      } finally { owner.busy--; }
+      ownerNoteDraft(sid, getDraftText(sid));
     }
 
     // ---- the four owner operations ------------------------------------
@@ -389,10 +423,10 @@ window.__ModuleLoader__.load({
         const content = deleteFile ? await captureContent(sid, tile) : null;
         const draft = getDraftText(sid);
         if (draft !== null) {
-          const res = removeMentionFromText(draft, mentionFor(tile.rel));
+          const res = removeMentionFromText(draft, mentionFor(tile.rel), loadCards(sid));
           if (res.found) setDraftText(sid, res.text);
         }
-        if (deleteFile) await removeFile(sid, tile.name);
+        if (deleteFile) { rememberRemoved(sid, tile, content); await removeFile(sid, tile.name); }
         ownerDropTiles(sid, [tile.name]);
         pushUndo(sid, { type: 'remove', tile: Object.assign({}, tile, { kind }), content, mention: mentionFor(tile.rel) });
       } finally { owner.busy--; }
@@ -417,7 +451,10 @@ window.__ModuleLoader__.load({
           let rec = it.content ? await restageContent(sid, it.tile, it.content) : null;
           if (!rec) rec = Object.assign({}, it.tile); // content unavailable: restore the tile record as-is
           if (!cards.some((c) => c.name === rec.name)) cards.push(rec);
-          mentions.push(mentionFor(rec.rel));
+          owner.removed.set(k, (owner.removed.get(k) || []).filter((e) => e.tile.name !== it.tile.name));
+          // As in ownerAddTile, the space ends the mention. Without it the file
+          // popup stays open and Enter picks from it instead of sending.
+          mentions.push(mentionFor(rec.rel) + ' ');
         }
         persistCards(sid, cards);
         // One setDraft for the whole batch.
@@ -427,7 +464,11 @@ window.__ModuleLoader__.load({
           const composerEl = findComposerEl(sid);
           const caretRaw = readComposerSelection(composerEl);
           const caret = caretRaw !== null && caretOffsetsAlign(composerEl, base) ? caretRaw : null;
-          if (caret === null) setDraftText(sid, base === '' ? mentions.join('\n') : base + '\n' + mentions.join('\n'));
+          if (caret === null) {
+            const next = base + (base === '' || base.endsWith('\n') ? '' : '\n') + mentions.join('\n');
+            setDraftText(sid, next);
+            restoreComposerCaret(composerEl, next);
+          }
           else {
             const before = base.slice(0, caret.start);
             const after = base.slice(caret.end);
@@ -459,11 +500,14 @@ window.__ModuleLoader__.load({
         const composerEl = findComposerEl(sid);
         const draft = getDraftText(sid);
         let beforeCaret = null;
+        rememberRemoved(sid, tile, await captureContent(sid, tile));
         if (draft !== null) {
-          const res = removeMentionFromText(draft, mention);
-          if (res.found) {
-            setDraftText(sid, res.text.slice(0, res.pos) + text + res.text.slice(res.pos));
-            beforeCaret = res.text.slice(0, res.pos) + text;
+          const at = findMention(draft, mention, loadCards(sid));
+          if (at >= 0) {
+            // In place, keeping the blank after the mention: the words behind it
+            // must not run into the last line. Any further copy goes.
+            beforeCaret = draft.slice(0, at) + text;
+            setDraftText(sid, beforeCaret + removeMentionFromText(draft.slice(at + mention.length), mention, loadCards(sid)).text);
           } else {
             insertAtComposer(composerEl, (ownerController(sid) || {}).setDraft, draft, text);
           }
@@ -482,14 +526,18 @@ window.__ModuleLoader__.load({
     async function ownerRenameTile(tile, newName, forSid) {
       if (!tile || !newName) return null;
       const sid = forSid || ownerSidOf();
+      const tiles = loadCards(sid);
+      const content = await captureContent(sid, tile);
       const r = await renameFile(sid, tile.name, newName); // throws on failure
+      rememberRemoved(sid, tile, content);
       const updated = Object.assign({}, tile, { name: r.filename, rel: r.rel, kind: tileKindOf(Object.assign({}, tile, { name: r.filename })) });
       const draft = getDraftText(sid);
       if (draft !== null) {
         const oldM = mentionFor(tile.rel);
         const newM = mentionFor(r.rel);
-        const idx = draft.indexOf(oldM);
-        if (idx >= 0) setDraftText(sid, draft.slice(0, idx) + newM + draft.slice(idx + oldM.length));
+        let next = '', rest = draft;
+        for (let i; (i = findMention(rest, oldM, tiles)) >= 0; rest = rest.slice(i + oldM.length)) next += rest.slice(0, i) + newM;
+        if (next) setDraftText(sid, next + rest);
       }
       const cards = loadCards(sid);
       persistCards(sid, cards.map((c) => (c.name === tile.name ? Object.assign({}, c, updated) : c)));
@@ -507,7 +555,7 @@ window.__ModuleLoader__.load({
     // An emptied draft is handled at once: waiting would let the first letters of
     // the next message look like "the user deleted the mention" and delete a file
     // that was just sent.
-    const hasMention = (draft, tile) => draft.indexOf(mentionFor(tile.rel)) !== -1;
+    const hasMention = (draft, tile, tiles) => findMention(draft, mentionFor(tile.rel), tiles) !== -1;
     function retireTiles(sid, tiles) {
       if (!tiles.length) return;
       const key = RETIRED_PREFIX + normSid(sid);
@@ -527,14 +575,19 @@ window.__ModuleLoader__.load({
         if (owner.busy === 0) retireTiles(sid, tiles.filter((t) => seen.has(t.name)));
         seen.clear();
       } else {
-        for (const t of tiles) if (hasMention(cur, t)) seen.add(t.name);
+        for (const t of tiles) if (hasMention(cur, t, tiles)) seen.add(t.name);
         const key = RETIRED_PREFIX + k;
         const retired = readList(key) || [];
-        const back = retired.filter((t) => hasMention(cur, t));
+        const back = retired.filter((t) => hasMention(cur, t, tiles));
         if (back.length) {
           writeList(key, retired.filter((t) => back.indexOf(t) === -1));
           for (const t of back) seen.add(t.name);
           persistCards(sid, tiles.concat(back.filter((t) => !tiles.some((c) => c.name === t.name))));
+        }
+        if (owner.busy === 0) {
+          const now = loadCards(sid);
+          const gone = (owner.removed.get(k) || []).find((e) => !now.some((c) => c.name === e.tile.name) && hasMention(cur, e.tile, now));
+          if (gone) restoreMentioned(k, gone);
         }
       }
       // After a reload the host restores the draft asynchronously: give it time
@@ -549,7 +602,7 @@ window.__ModuleLoader__.load({
       if (owner.busy > 0) { scheduleReconcile(k, 400); return; }
       const cur = owner.drafts.get(k) || '';
       const seen = owner.seen.get(k) || new Set();
-      const missing = loadCards(k).filter((t) => !hasMention(cur, t));
+      const missing = loadCards(k).filter((t, i, tiles) => !hasMention(cur, t, tiles));
       if (cur.trim()) {
         for (const t of missing.filter((m) => seen.has(m.name))) {
           seen.delete(t.name);
@@ -701,12 +754,20 @@ window.__ModuleLoader__.load({
     // re-inserts its text there. Every copy goes: a tile owns exactly one
     // mention, but the user may type a duplicate by hand, and dropping the
     // tile has to take all copies of its mention with it.
-    function removeMentionFromText(text, mention) {
+    // `a.log` is also the start of `a.log.txt`: a longer mention of another card
+    // is not a copy of this one.
+    function findMention(text, mention, tiles) {
+      const longer = (tiles || []).map((c) => mentionFor(c.rel)).filter((m) => m !== mention && m.startsWith(mention));
+      let i = text.indexOf(mention);
+      while (i >= 0 && longer.some((m) => text.startsWith(m, i))) i = text.indexOf(mention, i + 1);
+      return i;
+    }
+    function removeMentionFromText(text, mention, tiles) {
       const src = String(text || '');
       if (!mention) return { text: src, found: false, pos: -1 };
       let cur = src;
       let pos = -1;
-      let idx = cur.indexOf(mention);
+      let idx = findMention(cur, mention, tiles);
       let guard = 0;
       while (idx >= 0 && guard++ < 1000) {
         let start = idx;
@@ -715,9 +776,11 @@ window.__ModuleLoader__.load({
         const left = cur.charAt(idx - 1);
         if (right === ' ' || right === '\n') end += 1;
         else if (left === ' ' || left === '\n') start -= 1;
+        // It had the line to itself: the emptied line goes too.
+        if (right === ' ' && cur.charAt(end) === '\n' && (idx === 0 || left === '\n')) end += 1;
         if (pos < 0) pos = start;
         cur = cur.slice(0, start) + cur.slice(end);
-        idx = cur.indexOf(mention);
+        idx = findMention(cur, mention, tiles);
       }
       return { text: cur, found: pos >= 0, pos };
     }
@@ -1272,8 +1335,8 @@ window.__ModuleLoader__.load({
           if (at && sessionId && at !== normSid(sessionId)) return;
           if (Date.now() < bypassUntil) { bypassUntil = 0; return; }
           // preventDefault alone leaves the editor's own paste handler inserting
-          // the text; stop propagation so only the staged mention is inserted.
-          if (pasteHandler(e, composerEl, setDraft, sessionId, draftRef.current)) e.stopPropagation();
+          // the text, and other plugins (modlens) taking the same image; stop both.
+          if (pasteHandler(e, composerEl, setDraft, sessionId, draftRef.current)) e.stopImmediatePropagation();
           loadSettings(); // for the next paste
         }
         document.addEventListener('keydown', onBypassKey, true);

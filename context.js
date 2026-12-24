@@ -134,7 +134,7 @@ export function describeText(rel, text, bytes) {
 /** `canView`: true, false, or null when the model does not say. */
 export function describeImage(rel, bytes, canView) {
   const how = canView === false
-    ? 'the current model cannot view images; use a script or OCR on the file if its content matters'
+    ? 'the current model cannot view images; if its content matters, use a tool that reads images for you, or a script or OCR'
     : 'view it with read_image';
   return `${rel} — image, ${fmtBytes(bytes)}; ${how}`;
 }
