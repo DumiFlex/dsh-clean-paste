@@ -2,6 +2,7 @@
 
 ## Next
 
+- The README pictures now show a real model, Qwen4-35B-A3B, answering with and without the plugin.
 - "Undo remove" no longer writes over a file you pasted in the meantime.
 - After "Undo remove", Enter sends the message again instead of picking a file from the
   mention popup. The number of tokens saved and "Insert as text" come back as well.

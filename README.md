@@ -18,28 +18,31 @@ Clean Paste is a plugin for [DeepSeek Harness](https://www.npmjs.com/package/@de
 
 ## Before and after
 
-The same question about the same 900-line log.
+The same question about the same 900-line log, answered by Qwen4-35B-A3B on a home PC.
 
 | Without Clean Paste | With Clean Paste |
 | --- | --- |
 | ![The message box is full of log lines and the question has scrolled out of view](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/before-paste.png) | ![The log is one file card above the question, with a line saying that about 21K tokens were saved](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/after-paste.png) |
 | The log floods the message box and your question is gone from view. | The log is a card, and you can still read your question. |
-| ![After the answer, 49% of the context window is used](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/before-answer.png) | ![After the same answer, 20% of the context window is used](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/after-answer.png) |
-| One question in, **49%** of the context window is used (bottom right). | The same answer, with **20%** used. |
+| ![After the answer, 63% of the context window is used](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/before-answer.png) | ![After finding the same cause, 22% of the context window is used](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/after-answer.png) |
+| One question in, **63%** of the context window is used (bottom right). | The same cause found, with **22%** used. |
 
-Most of those 20% are DSH's own instructions and tools, which are there in every chat.
+Most of those 22% are DSH's own instructions and tools, which are there in every chat.
 
 <details>
 <summary>How this was measured</summary>
 
-DSH 0.3.0-rc.4 with a 65,536-token window, once without plugins and once with Clean Paste 0.4.1. A test model with scripted replies stood in for a real one, so both sides give the same answer. With the plugin it searched the log once and read 50 lines. Tokens are estimated at 4 characters each.
+DSH 0.3.0-rc.4 with a 131,072-token window, once without Clean Paste and once with version 0.4.2. Both sides ran once, with Qwen4-35B-A3B (NVFP4) on a local Basalt 0.8.0 server, and the token counts come from that server. With the plugin the model searched the log and read about 60 lines around the error.
 
-| Size of the request | Without | With |
+| Tokens sent to the model | Without | With |
 | --- | --- | --- |
-| First question | 32,300 tokens | 11,300 tokens |
-| Fourth question | 32,500 tokens | 13,000 tokens |
+| First request | 79,900 | 23,600 |
+| First answer, all three requests together | 243,100 | 76,300 |
+| Request for the fourth question | 82,700 | 25,500 |
 
-Looking things up takes extra steps. For the first answer the model made three requests instead of one, 35,500 tokens together, so that answer isn't cheaper. You gain the free space in the window, and every later message is smaller.
+The first answer took 43 seconds without the plugin and 23 with it. That is a rough guide: it was one run, and the model took different steps on each side.
+
+The "~21K tokens saved" in the picture is an estimate at 4 characters per token. Qwen needs more for a log full of numbers, about 56,000 tokens for this one.
 
 </details>
 
