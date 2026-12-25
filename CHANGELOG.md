@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.4.3 — 2026-12-24
 
 - The README pictures now show a real model, Qwen4-35B-A3B, answering with and without the plugin.

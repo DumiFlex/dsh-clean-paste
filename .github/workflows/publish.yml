@@ -1,54 +1,85 @@
-name: Publish
+name: Release
 
-# A new version in package.json on main is a release. This workflow tests it,
-# puts it on npm, where it waits for a maintainer to approve it (Staged Packages
-# on npmjs.com, or `npm stage approve`), and makes the tag vX.Y.Z and the GitHub
-# release with that part of CHANGELOG.md. A push whose version already has its
-# tag does nothing.
+# Merging dev into main ships. release-please opens a release pull request that
+# raises the version. It merges itself once CI is green and CHANGELOG.md has
+# notes under "## Unreleased". Then: tag, GitHub release with those notes, the
+# package staged on npm for a maintainer to approve, and two pull requests that
+# bring the version and the filed notes back into dev.
 #
-# npm trusts this workflow by its file name, so there is no token to keep. Don't
-# rename the file. If a step fails, "Re-run failed jobs" carries on from there.
+# RELEASE_TOKEN is a personal access token. The built-in GITHUB_TOKEN can't do
+# this: CI doesn't start by itself on pull requests it opens.
+#
+# npm trusts this workflow by its file name. Don't rename the file.
 
 on:
   push:
     branches: [main]
-    paths: [package.json, .github/workflows/publish.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: publish
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  version:
-    runs-on: ubuntu-latest
+  release:
     if: github.ref == 'refs/heads/main'
-    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
-      version: ${{ steps.look.outputs.version }}
-      new: ${{ steps.look.outputs.new }}
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
     steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
       - uses: actions/checkout@v7
-      - id: look
-        name: Is this version new, and does the changelog know it?
+
+      - name: Let the release pull request merge itself once there are notes
+        if: steps.release.outputs.prs_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          PR_JSON: ${{ steps.release.outputs.pr }}
         run: |
-          version=$(node -p "require('./package.json').version")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          tag=$(git ls-remote --tags origin "refs/tags/v$version")
-          if [ -n "$tag" ]; then
-            echo "v$version is out already, nothing to do" >> "$GITHUB_STEP_SUMMARY"
-            echo "new=false" >> "$GITHUB_OUTPUT"
+          number=$(printf '%s' "$PR_JSON" | jq -r '.number // empty' 2>/dev/null || true)
+          [ -n "$number" ] || exit 0
+          if [ -n "$(node scripts/release-notes.mjs body)" ]; then
+            gh pr merge "$number" --auto --merge
             exit 0
           fi
-          notes=$(node tools/release.mjs --notes "$version")
-          [ -n "$notes" ] || { echo "::error::CHANGELOG.md has no part for $version"; exit 1; }
-          echo "new=true" >> "$GITHUB_OUTPUT"
+          gh pr merge "$number" --disable-auto 2>/dev/null || true
+          marker="<!-- release-needs-notes -->"
+          if ! gh pr view "$number" --json comments --jq '.comments[].body' | grep -qF "$marker"; then
+            gh pr comment "$number" --body "$marker
+          This release waits for notes: \`## Unreleased\` in CHANGELOG.md is empty on main. Add them on dev and merge dev into main again."
+          fi
+          echo "::warning::No release notes, so pull request #$number waits."
 
-  stage:
-    needs: version
-    if: needs.version.outputs.new == 'true'
+      - name: Put the notes on the release
+        if: steps.release.outputs.release_created == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag_name }}
+        run: |
+          node scripts/release-notes.mjs body > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+      - uses: actions/upload-artifact@v7
+        if: steps.release.outputs.release_created == 'true'
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+
+  # Leave this job out when the repository has no npm package. "Run workflow" on
+  # main tries again when staging failed.
+  npm:
+    needs: release
+    if: needs.release.outputs.created == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -56,28 +87,78 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag || github.sha }}
+      # No registry-url: it writes an .npmrc that expects a token.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
-      # Staged publishing needs npm 11.15.0 or newer.
       - run: npm install -g npm@^11.15.0
-      - run: npm run lint
-      - run: npm test
-      - run: npm stage publish --access public
-
-  release:
-    needs: [version, stage]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - name: The tag and the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.version.outputs.version }}
+      - id: look
+        name: Is this version on npm already?
         run: |
-          node tools/release.mjs --notes "$VERSION" > /tmp/notes.md
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file /tmp/notes.md
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if ! npm view "$name" versions --json > versions.json 2> error.txt; then
+            grep -q E404 error.txt || { cat error.txt; exit 1; }
+            echo "::warning::$name isn't on npm yet. A maintainer puts the first version there by hand (docs/RELEASING.md, npm packages)."
+          elif jq -e --arg v "$version" '[.] | flatten | index($v)' versions.json > /dev/null; then
+            echo "$name@$version is on npm already." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f versions.json error.txt
+      # The same checks as CI, on the commit that ships.
+      - if: steps.look.outputs.new == 'true'
+        run: npm run lint && npm test
+      # The package's changelog names the version. Nothing is committed here.
+      - if: steps.look.outputs.new == 'true'
+        run: node scripts/release-notes.mjs file "${{ steps.look.outputs.version }}"
+      - if: steps.look.outputs.new == 'true'
+        run: |
+          npm stage publish --access public
+          echo "Waiting for approval on npmjs.com, under Staged Packages." >> "$GITHUB_STEP_SUMMARY"
+
+  sync-dev:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.release.outputs.tag }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - name: Bring main back into dev
+        run: |
+          if [ "$(gh api "repos/$GH_REPO/compare/dev...main" --jq .ahead_by)" = "0" ]; then exit 0; fi
+          number=$(gh pr list --base dev --head main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            number=$(gh pr create --base dev --head main --title "chore: sync $TAG into dev" \
+              --body "Brings the $TAG version back into dev. Keep it a merge commit, never a squash." | sed 's#.*/##')
+          fi
+          gh pr merge "$number" --auto --merge
+      - uses: actions/checkout@v7
+        with:
+          ref: dev
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/shipped
+      - name: File the shipped notes under their version
+        run: |
+          kept=$(node scripts/release-notes.mjs file "$VERSION" "$RUNNER_TEMP/shipped/notes.md")
+          if git diff --quiet; then exit 0; fi
+          branch="chore/changelog-$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -am "chore: file the $TAG notes in the changelog"
+          git push -u origin "$branch"
+          number=$(gh pr create --base dev --head "$branch" --title "chore: file the $TAG notes in the changelog" \
+            --body "Moves the notes that shipped in $TAG under their version. Lines that stay under Unreleased: $kept." | sed 's#.*/##')
+          if [ "$kept" = "0" ]; then gh pr merge "$number" --auto --squash; fi
