@@ -6,6 +6,8 @@
 
 **Paste a huge log into DeepSeek Harness without filling up the model's memory.**
 
+**English** · [中文](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/zh/README.md) · [日本語](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/ja/README.md) · [Español](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/es/README.md) · [Français](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/fr/README.md) · [Deutsch](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/de/README.md) · [Русский](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/ru/README.md) · [Português](https://github.com/DumiFlex/dsh-clean-paste/blob/main/docs/pt/README.md)
+
 [![npm](https://img.shields.io/npm/v/dsh-clean-paste)](https://www.npmjs.com/package/dsh-clean-paste)
 [![CI](https://github.com/DumiFlex/dsh-clean-paste/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DumiFlex/dsh-clean-paste/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/DumiFlex/dsh-clean-paste/blob/main/LICENSE)
@@ -99,11 +101,11 @@ Both also work for large text files you attach with DSH's + button or by draggin
 - **Passwords and keys.** You get a warning when a paste looks like it contains one.
 - **After sending**, the card goes away and the file stays in `.dsh/pastes`, because your message points at it. The folder is added to `.gitignore`.
 - **Images.** A pasted image is attached if the model can view images and saved as a file if it can't. With modlens installed, modlens takes pasted images for those models instead and puts the path of its own copy in the message.
-- **Themes.** Cards and colours are DSH's own, so skins such as `dsh-claude-style` apply to them. The sidebar also works inside `dsh-better-sidebar`.
+- **Themes and languages.** Cards and colours are DSH's own, so skins such as `dsh-claude-style` apply to them. The plugin speaks all eight languages of DSH and follows its language setting. The sidebar also works inside `dsh-better-sidebar`.
 
 ## Settings
 
-You find them under **Plugins → dsh-clean-paste**.
+You find them under **Plugins → Clean Paste**.
 
 ![The settings page of the plugin](https://raw.githubusercontent.com/DumiFlex/dsh-clean-paste/main/docs/images/settings.png)
 

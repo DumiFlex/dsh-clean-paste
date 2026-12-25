@@ -11,7 +11,7 @@ layer without breaking the others.
 | Host entry | `index.js` | Config schema, web routes (the client↔host bridge), `agent/pre-step` note, `tools/post-execute` read paging, session cleanup |
 | Context | `context.js` | Note text, mention parsing, read paging (pure) |
 | Client entry | `client.js` | Paste guard, attachment bar, sidebar panel, draft rules, settings card |
-| Locale | `locale/en.json`, `locale/zh.json` | User-visible strings (see "Locale" below) |
+| Locale | `locale/<language>.json` | User-visible strings (see "Locale" below) |
 | Patch | `cordis.patch.yml` | Inserts the plugin row (`id: dsh-clean-paste`, `config: {}`) |
 
 ## The attachment bar
@@ -85,8 +85,11 @@ reported by the client → service default.
 ## Locale
 
 `client.js` embeds the dictionaries (`TILE_COPY`, `SETTINGS_COPY`, flat short
-keys, `en` + `zh`) and registers them with the client locale service; the
-browser bundle cannot fetch package JSON at boot, so the embedded objects are
-the runtime source. `locale/en.json` and `locale/zh.json` are GENERATED
-MIRRORS of those dictionaries — run `node sync-locale.mjs` after editing the
-dictionaries; the script also fails on key clashes between the two copies.
+keys) in DSH's eight languages (`en zh ja es fr de ru pt`) and registers them
+with the client locale service; the browser bundle cannot fetch package JSON at
+boot, so the embedded objects are the runtime source. `locale/<language>.json`
+are GENERATED: those dictionaries plus `meta`, the name, description and page
+(`docs/<language>/README.md`) DSH shows under Plugins, which come from
+`PAGE_COPY` in `sync-locale.mjs`. Run `npm run locale` after editing either; the
+script also fails on key clashes between the two copies, and the tests fail when
+a language misses a text.

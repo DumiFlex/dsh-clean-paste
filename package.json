@@ -31,6 +31,7 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
+    "docs/*/README.md",
     "LICENSE",
     "CHANGELOG.md"
   ],

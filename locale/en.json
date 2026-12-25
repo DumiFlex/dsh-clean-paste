@@ -1,4 +1,8 @@
 {
+  "meta": {
+    "title": "Clean Paste",
+    "description": "Keeps large pastes, logs and attached files out of the model's context. Made for local models."
+  },
   "pasteLabel": "Pasted text",
   "keptOut": "~{n} tokens saved",
   "insertInline": "Insert as text",

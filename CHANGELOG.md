@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clean Paste speaks every language DeepSeek Harness offers: English, Chinese, Japanese, Spanish, French, German, Russian and Brazilian Portuguese. Its settings, its page under Plugins and the README are translated too.
+- The plugin is listed as "Clean Paste" under Plugins, no longer as `dsh-clean-paste`.
+
 ## 0.4.3 — 2026-12-24
 
 - The README pictures now show a real model, Qwen4-35B-A3B, answering with and without the plugin.
