@@ -102,6 +102,7 @@ Both also work for large text files you attach with DSH's + button or by draggin
 - **After sending**, the card goes away and the file stays in `.dsh/pastes`, because your message points at it. The folder is added to `.gitignore`.
 - **Images.** A pasted image is attached if the model can view images and saved as a file if it can't. With modlens installed, modlens takes pasted images for those models instead and puts the path of its own copy in the message.
 - **Themes and languages.** Cards and colours are DSH's own, so skins such as `dsh-claude-style` apply to them. The plugin speaks all eight languages of DSH and follows its language setting. The sidebar also works inside `dsh-better-sidebar`.
+- **Pixel Mascots.** With [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (newer than 1.2.1), one of them files pastes of 5,000 tokens or more away and says how much that saved. They also get a paper hat, a paper clip and a fortune cookie. You can switch that off in their settings, under Mascots.
 
 ## Settings
 

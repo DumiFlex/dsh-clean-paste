@@ -102,6 +102,7 @@ Unusual lines (first 5 of 7):
 - **发送之后**，卡片会消失，文件仍留在 `.dsh/pastes` 中，因为你的消息引用了它。该文件夹会加入 `.gitignore`。
 - **图片。** 如果模型能查看图片，粘贴的图片会直接附加，否则保存为文件。如果安装了 modlens，对于这类模型，粘贴的图片由 modlens 接管，它会把自己那份副本的路径放进消息。
 - **主题和语言。** 卡片和颜色都来自 DSH，因此 `dsh-claude-style` 等皮肤同样有效。插件支持 DSH 的全部八种语言，并跟随它的语言设置。侧边栏在 `dsh-better-sidebar` 中也能使用。
+- **Pixel Mascots。** 安装 [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots)（需高于 1.2.1）后，粘贴 5,000 个 token 以上的内容时，会有一只宠物把它归档，并告诉你省了多少。它们还会得到纸帽子、回形针和幸运饼干。可以在它们设置的“宠物”中关闭。
 
 ## 设置
 

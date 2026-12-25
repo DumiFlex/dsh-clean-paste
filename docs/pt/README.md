@@ -102,6 +102,7 @@ As duas coisas também valem para arquivos de texto grandes que você anexa com 
 - **Depois do envio**, o cartão some e o arquivo fica em `.dsh/pastes`, porque a sua mensagem aponta para ele. A pasta é adicionada ao `.gitignore`.
 - **Imagens.** Uma imagem colada é anexada se o modelo conseguir ver imagens; caso contrário, é salva como arquivo. Com o modlens instalado, é ele que cuida das imagens coladas para esses modelos e coloca na mensagem o caminho da própria cópia.
 - **Temas e idiomas.** Os cartões e as cores são os do DSH, então visuais como `dsh-claude-style` também valem para eles. O plug-in fala os oito idiomas do DSH e segue a configuração de idioma dele. A barra lateral também funciona dentro do `dsh-better-sidebar`.
+- **Pixel Mascots.** Com o [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (mais novo que a 1.2.1), um dos mascotes arquiva textos colados de 5.000 tokens ou mais e diz quanto isso economizou. Eles também ganham um chapéu de papel, um clipe e um biscoito da sorte. Dá para desativar nas configurações deles, em Mascotes.
 
 ## Configurações
 

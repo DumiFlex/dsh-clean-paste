@@ -102,6 +102,7 @@ Beides gilt auch für große Textdateien, die Sie über die Schaltfläche + von 
 - **Nach dem Senden** verschwindet die Karte. Die Datei bleibt in `.dsh/pastes`, weil Ihre Nachricht auf sie verweist. Der Ordner wird in `.gitignore` eingetragen.
 - **Bilder.** Ein eingefügtes Bild wird angehängt, wenn das Modell Bilder ansehen kann, und sonst als Datei gespeichert. Ist modlens installiert, übernimmt modlens für solche Modelle die eingefügten Bilder und setzt den Pfad seiner eigenen Kopie in die Nachricht.
 - **Designs und Sprachen.** Karten und Farben kommen von DSH, deshalb wirken Skins wie `dsh-claude-style` auch auf sie. Das Plugin spricht alle acht Sprachen von DSH und folgt dessen Spracheinstellung. Die Seitenleiste funktioniert auch in `dsh-better-sidebar`.
+- **Pixel Mascots.** Mit [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (neuer als 1.2.1) legt eines der Maskottchen eingefügte Texte ab 5.000 Token ab und sagt, wie viel das gespart hat. Dazu gibt es einen Papierhut, eine Büroklammer und einen Glückskeks. Abschalten lässt sich das in ihren Einstellungen unter Maskottchen.
 
 ## Einstellungen
 

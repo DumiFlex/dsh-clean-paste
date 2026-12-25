@@ -102,6 +102,7 @@ Les deux s’appliquent aussi aux gros fichiers texte que vous joignez avec le b
 - **Après l’envoi**, la carte disparaît et le fichier reste dans `.dsh/pastes`, car votre message y renvoie. Le dossier est ajouté à `.gitignore`.
 - **Images.** Une image collée est jointe si le modèle peut voir les images, sinon elle est enregistrée dans un fichier. Si modlens est installé, c’est lui qui prend en charge les images collées pour ces modèles et place le chemin de sa propre copie dans le message.
 - **Thèmes et langues.** Les cartes et les couleurs sont celles de DSH, les habillages comme `dsh-claude-style` s’y appliquent donc aussi. Le plugin parle les huit langues de DSH et suit son réglage de langue. La barre latérale fonctionne aussi dans `dsh-better-sidebar`.
+- **Pixel Mascots.** Avec [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (après la 1.2.1), une des mascottes classe les textes collés de 5 000 tokens ou plus et dit combien cela a économisé. Elles reçoivent aussi un chapeau en papier, un trombone et un biscuit chinois. Cela se désactive dans leurs réglages, sous Mascottes.
 
 ## Paramètres
 
