@@ -4,6 +4,7 @@
 
 - Clean Paste speaks every language DeepSeek Harness offers: English, Chinese, Japanese, Spanish, French, German, Russian and Brazilian Portuguese. Its settings, its page under Plugins and the README are translated too.
 - The plugin is listed as "Clean Paste" under Plugins, no longer as `dsh-clean-paste`.
+- With [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) installed, one of your mascots files a really large paste away and says how much it saved. They also get a paper hat, a paper clip and a fortune cookie from this plugin. Needs a version of Pixel Mascots newer than 1.2.1, and changes nothing without it.
 
 ## 0.4.3 — 2026-12-24
 

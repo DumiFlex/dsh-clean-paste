@@ -102,6 +102,7 @@ Ambas cosas funcionan también con los archivos de texto grandes que adjunta con
 - **Después de enviar**, la tarjeta desaparece y el archivo se queda en `.dsh/pastes`, porque su mensaje apunta a él. La carpeta se añade a `.gitignore`.
 - **Imágenes.** Una imagen pegada se adjunta si el modelo puede ver imágenes y, si no, se guarda como archivo. Si modlens está instalado, es modlens quien se encarga de las imágenes pegadas para esos modelos y pone en el mensaje la ruta de su propia copia.
 - **Temas e idiomas.** Las tarjetas y los colores son los de DSH, así que las apariencias como `dsh-claude-style` también les afectan. El complemento habla los ocho idiomas de DSH y sigue su ajuste de idioma. La barra lateral también funciona dentro de `dsh-better-sidebar`.
+- **Pixel Mascots.** Con [Pixel Mascots](https://www.npmjs.com/package/dsh-pixel-mascots) (posterior a 1.2.1), una de las mascotas archiva los textos pegados de 5000 tokens o más y dice cuánto se ha ahorrado. También reciben un gorro de papel, un clip y una galleta de la fortuna. Se puede desactivar en sus ajustes, en Mascotas.
 
 ## Configuración
 

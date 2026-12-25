@@ -210,6 +210,8 @@ window.__ModuleLoader__.load({
         imageFailed: 'The image could not be saved as a file.',
         imageBlocked: 'This model cannot view images.', imageSave: 'Save as file',
         imageAsFile: 'This model cannot view images, so the image was saved as a file.',
+        mascotSaved: '{n} tokens saved! That was a big one',
+        mascotHat: 'Paper hat', mascotClip: 'Paper clip', mascotCookie: 'Fortune cookie', mascotFile: 'File it away',
       },
       zh: {
         pasteLabel: '粘贴的文本', keptOut: '约省 {n} 个 token', insertInline: '改为插入文本',
@@ -224,6 +226,8 @@ window.__ModuleLoader__.load({
         imageFailed: '无法将图片保存为文件。',
         imageBlocked: '当前模型无法查看图片。', imageSave: '存为文件',
         imageAsFile: '当前模型无法查看图片，图片已保存为文件。',
+        mascotSaved: '省下 {n} 个 token！这段可真长',
+        mascotHat: '纸帽子', mascotClip: '回形针', mascotCookie: '幸运饼干', mascotFile: '归档',
       },
       ja: {
         pasteLabel: '貼り付けたテキスト', keptOut: '約 {n} トークン節約', insertInline: 'テキストとして挿入',
@@ -238,6 +242,8 @@ window.__ModuleLoader__.load({
         imageFailed: '画像をファイルに保存できませんでした。',
         imageBlocked: 'このモデルは画像を認識できません。', imageSave: 'ファイルとして保存',
         imageAsFile: 'このモデルは画像を認識できないため、画像をファイルとして保存しました。',
+        mascotSaved: '{n} トークン節約！大きな貼り付けでしたね',
+        mascotHat: '紙の帽子', mascotClip: 'クリップ', mascotCookie: 'フォーチュンクッキー', mascotFile: 'ファイルにしまう',
       },
       es: {
         pasteLabel: 'Texto pegado', keptOut: '~{n} tokens ahorrados', insertInline: 'Insertar como texto',
@@ -252,6 +258,8 @@ window.__ModuleLoader__.load({
         imageFailed: 'No se pudo guardar la imagen como archivo.',
         imageBlocked: 'Este modelo no puede ver imágenes.', imageSave: 'Guardar como archivo',
         imageAsFile: 'Este modelo no puede ver imágenes, así que la imagen se guardó como archivo.',
+        mascotSaved: '¡{n} tokens ahorrados! Era un texto enorme',
+        mascotHat: 'Gorro de papel', mascotClip: 'Clip', mascotCookie: 'Galleta de la fortuna', mascotFile: 'Archivar',
       },
       fr: {
         pasteLabel: 'Texte collé', keptOut: '~{n} tokens économisés', insertInline: 'Insérer comme texte',
@@ -266,6 +274,8 @@ window.__ModuleLoader__.load({
         imageFailed: 'L’image n’a pas pu être enregistrée dans un fichier.',
         imageBlocked: 'Ce modèle ne peut pas voir les images.', imageSave: 'Enregistrer dans un fichier',
         imageAsFile: 'Ce modèle ne peut pas voir les images, l’image a donc été enregistrée dans un fichier.',
+        mascotSaved: '{n} tokens économisés ! C’était un gros morceau',
+        mascotHat: 'Chapeau en papier', mascotClip: 'Trombone', mascotCookie: 'Biscuit chinois', mascotFile: 'Classer',
       },
       de: {
         pasteLabel: 'Eingefügter Text', keptOut: '~{n} Token gespart', insertInline: 'Als Text einfügen',
@@ -280,6 +290,8 @@ window.__ModuleLoader__.load({
         imageFailed: 'Das Bild konnte nicht als Datei gespeichert werden.',
         imageBlocked: 'Dieses Modell kann keine Bilder ansehen.', imageSave: 'Als Datei speichern',
         imageAsFile: 'Dieses Modell kann keine Bilder ansehen, deshalb wurde das Bild als Datei gespeichert.',
+        mascotSaved: '{n} Token gespart! Das war ein großer Text',
+        mascotHat: 'Papierhut', mascotClip: 'Büroklammer', mascotCookie: 'Glückskeks', mascotFile: 'Ablegen',
       },
       ru: {
         pasteLabel: 'Вставленный текст', keptOut: 'Сэкономлено токенов: ~{n}', insertInline: 'Вставить как текст',
@@ -294,6 +306,8 @@ window.__ModuleLoader__.load({
         imageFailed: 'Не удалось сохранить изображение в файл.',
         imageBlocked: 'Эта модель не видит изображения.', imageSave: 'Сохранить как файл',
         imageAsFile: 'Эта модель не видит изображения, поэтому изображение сохранено как файл.',
+        mascotSaved: 'Сэкономлено токенов: {n}! Большой был текст',
+        mascotHat: 'Бумажная шляпа', mascotClip: 'Скрепка', mascotCookie: 'Печенье с предсказанием', mascotFile: 'Убрать в папку',
       },
       pt: {
         pasteLabel: 'Texto colado', keptOut: '~{n} tokens economizados', insertInline: 'Inserir como texto',
@@ -308,6 +322,8 @@ window.__ModuleLoader__.load({
         imageFailed: 'Não foi possível salvar a imagem como arquivo.',
         imageBlocked: 'Este modelo não consegue ver imagens.', imageSave: 'Salvar como arquivo',
         imageAsFile: 'Este modelo não consegue ver imagens, por isso a imagem foi salva como arquivo.',
+        mascotSaved: '{n} tokens economizados! Esse era grande',
+        mascotHat: 'Chapéu de papel', mascotClip: 'Clipe', mascotCookie: 'Biscoito da sorte', mascotFile: 'Arquivar',
       },
     };
     const TILE_NS = 'dcp-tiles';
@@ -1350,6 +1366,78 @@ window.__ModuleLoader__.load({
       }
       if (SETTINGS.imageMode !== 'file-always') showNotice(sid, copy('imageAsFile'));
     }
+    // ===================== Pixel Mascots =====================
+    // What this plugin brings to dsh-pixel-mascots, if that is installed: a hat, a paper
+    // clip, a snack, and one of them files a really large paste away. The service:
+    // https://github.com/DumiFlex/pixel-mascots/blob/main/docs/other-plugins.md
+    // Nothing has to keep out of their way: they stand on the message box, and the cards are in it.
+    const MASCOT_TOKENS = 5000; // smaller pastes are nothing to talk about
+    const MASCOT_WAIT_MS = 3000; // they hold still while you type, and a paste counts as typing
+    let mascotGuest = null;
+    function mascotThings() {
+      const k = '#17131f';
+      return {
+        id: 'clean-paste', name: 'Clean Paste',
+        pictures: {
+          hat: {
+            rows: ['......k......', '.....kwk.....', '....kwwwk....', '...kwwsgwk...', '..kwgwsggwk..', '.kwwwwsgwgwk.', 'kkkkkkkkkkkkk', 'kwgwwgwsggwsk', '.kkkkkkkkkkk.'],
+            colours: { k, w: '#ffffff', s: '#dfe5ec', g: '#a9b4c2' },
+          },
+          clip: {
+            rows: ['.kkkkk.', 'kbbbbbk', 'kbkkkbk', 'kbkbkbk', 'kbkbkbk', 'kbkbkbk', 'kbkbbbk', 'kbkkkk.', 'kbbbk..', '.kkk...'],
+            colours: { k, b: '#6cb4f0' },
+          },
+          cookie: {
+            rows: ['....kkk....', '..kkoookk..', '.koolooook.', 'koloooooOOk', 'koookkkoOOk', '.kOk.kwwwwk', '..k..krwrwk', '.....kkkkk.'],
+            colours: { k, o: '#e8b566', l: '#ffdf9e', O: '#c08a3e', w: '#ffffff', r: '#e2495b' },
+          },
+          file: {
+            rows: ['kkkkkk...', 'kwwwwkk..', 'kwggwkwk.', 'kwwwwkkkk', 'kwggggwwk', 'kwwwwwwwk', 'kwgggggwk', 'kwwwwwwwk', 'kwggggwwk', 'kwwwwwwwk', 'kkkkkkkkk'],
+            colours: { k, w: '#ffffff', g: '#6cb4f0' },
+          },
+        },
+        outfits: [
+          { id: 'hat', name: copy('mascotHat'), on: 'head', picture: 'hat', pin: [6, 7] },
+          { id: 'clip', name: copy('mascotClip'), on: 'neck', picture: 'clip', rarity: 'uncommon' },
+        ],
+        snacks: [{ id: 'cookie', name: copy('mascotCookie'), picture: 'cookie' }],
+        tricks: [{
+          id: 'file', name: copy('mascotFile'),
+          steps: [
+            { do: 'show', picture: 'file', at: 'front', ms: 1600 },
+            { do: 'play', what: 'take', or: 'tap' },
+            { do: 'throw', picture: 'file', at: 'up' },
+            { do: 'burst', from: 'head', colours: ['#ffffff', '#6cb4f0', '#a9b4c2'], count: 10, far: 40 },
+            { do: 'play', what: 'done', or: 'tap' },
+          ],
+        }],
+      };
+    }
+    function meetMascots(ctx) {
+      ctx.inject(['pixelMascots'], (side) => {
+        side.effect(() => {
+          const language = () => { try { return ctx.locale.getLocale().active; } catch { return ''; } };
+          let spoken = language();
+          mascotGuest = side.pixelMascots.add(mascotThings());
+          const stop = ctx.locale.subscribe && ctx.locale.subscribe(() => {
+            if (language() === spoken) return;
+            spoken = language();
+            mascotGuest.remove();
+            mascotGuest = side.pixelMascots.add(mascotThings());
+          });
+          return () => {
+            if (typeof stop === 'function') stop();
+            mascotGuest.remove();
+            mascotGuest = null;
+          };
+        }, 'dsh-clean-paste: pixel mascots');
+      });
+    }
+    function tellMascots(tokens) {
+      if (tokens < MASCOT_TOKENS) return;
+      setTimeout(() => { if (mascotGuest) mascotGuest.react('file', { text: copy('mascotSaved', { n: fmtTokens(tokens) }) }); }, MASCOT_WAIT_MS);
+    }
+
     async function stagePastedText(text, sid, target) {
       try {
         const r = await stageText(sid, text, SETTINGS.smartAutoNaming ? smartName(text) : pasteName('txt'));
@@ -1357,6 +1445,7 @@ window.__ModuleLoader__.load({
           name: r.filename, rel: r.rel, bytes: r.bytes, lines: r.lines, mime: 'text/plain',
           secret: SETTINGS.warnOnSecrets && detectSecrets(text) > 0, kind: TILE_KINDS.paste, tokens: estimateTokens(text),
         }, target);
+        tellMascots(estimateTokens(text));
       } catch (err) {
         // Nothing may be lost: insert the text after all. The draft may have
         // changed while saving, so splice into the current one.
@@ -2100,6 +2189,8 @@ window.__ModuleLoader__.load({
         }, DcpPasteGuard));
 
         try { registerPanel(ctx, cleanups); } catch (e) { console.warn('[dsh-clean-paste] sidebar tab: ' + (e && e.message)); }
+
+        try { meetMascots(ctx); } catch (e) { console.warn('[dsh-clean-paste] pixel mascots: ' + (e && e.message)); }
 
         return () => { for (const c of cleanups) { try { c(); } catch {} } };
       },
