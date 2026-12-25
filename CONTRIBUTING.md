@@ -11,7 +11,7 @@ Nobody pushes to either of them, and neither is ever deleted.
 
 1. Branch off `dev`: `feat/…`, `fix/…`, `docs/…`, `refactor/…`, `test/…` or `chore/…`.
 2. If you changed a text in `client.js`, run `npm run locale` and commit `locale/` too.
-3. If people who use the plugin will notice the change, say so in their words under `## Next` at the top of [CHANGELOG.md](CHANGELOG.md). Add that heading if it isn't there.
+3. If people who use the plugin will notice the change, say so in their words under `## Unreleased` at the top of [CHANGELOG.md](CHANGELOG.md).
 4. `npm run lint && npm test`, then a pull request into `dev`. Its title is a [Conventional Commit](https://www.conventionalcommits.org) (`feat: …`, `fix: …`), because it becomes the commit.
 5. When `check` and `pr-title` are green, squash-merge it.
 
@@ -21,16 +21,9 @@ To try your copy in DeepSeek Harness: `dsh plugin --profile web add <this folder
 
 ## A release
 
-The version in `main` decides: when it has no tag yet, [publish.yml](.github/workflows/publish.yml) publishes it.
+[docs/RELEASING.md](docs/RELEASING.md) describes branches, versions, notes and releases. It is the same in all DumiFlex repositories. In short: when the maintainer says so, `dev` goes into `main` with a merge commit, and [publish.yml](.github/workflows/publish.yml) does the rest up to npm, where a maintainer approves the version.
 
-1. Try the plugin from `dev` in a real DeepSeek Harness ([docs/VERIFICATION.md](docs/VERIFICATION.md) lists what to check).
-2. On a branch `chore/release` off `dev`, run `npm run release`. It picks the next version from the commits and gives `## Next` in the changelog its number. `npm run release -- 0.5.0` takes a version of your own.
-3. Pull request into `dev`, titled `chore: release X.Y.Z`.
-4. Pull request from `dev` into `main`, merged with a merge commit (not squashed).
-5. GitHub tests it, stages it on npm, and makes the tag and the GitHub release with the changelog part.
-6. A maintainer approves it on npmjs.com, under Staged Packages. Only then do people get it.
-
-Merging `dev` into `main` without step 2 publishes nothing. That is how a change to the README gets onto GitHub alone.
+Before that, try the plugin from `dev` in a real DeepSeek Harness ([docs/VERIFICATION.md](docs/VERIFICATION.md) lists what to check).
 
 `publish.yml` must keep its file name: npm accepts packages from that file only.
 
