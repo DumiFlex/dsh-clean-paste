@@ -1,4 +1,8 @@
 {
+  "meta": {
+    "title": "Clean Paste",
+    "description": "Keeps large pastes, logs and attached files out of the model's context. Made for local models."
+  },
   "pasteLabel": "Pasted text",
   "keptOut": "~{n} tokens saved",
   "insertInline": "Insert as text",
@@ -23,6 +27,11 @@
   "imageBlocked": "This model cannot view images.",
   "imageSave": "Save as file",
   "imageAsFile": "This model cannot view images, so the image was saved as a file.",
+  "mascotSaved": "{n} tokens saved! That was a big one",
+  "mascotHat": "Paper hat",
+  "mascotClip": "Paper clip",
+  "mascotCookie": "Fortune cookie",
+  "mascotFile": "File it away",
   "summary": "Turn large pastes into workspace files, referenced by mention.",
   "unavailable": "The host does not serve these settings right now.",
   "readOnly": "This installation stores settings read-only.",
