@@ -1,4 +1,5 @@
-# The plugin has no packages of its own, only the actions its workflows use.
+# Dependabot, set up the same way in all DumiFlex repositories: docs/RELEASING.md, Dependabot.
+# The plugin has no packages of its own.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -6,6 +7,8 @@ updates:
     target-branch: dev
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
     groups:
